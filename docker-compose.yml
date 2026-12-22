@@ -1,0 +1,104 @@
+services:
+  cert-gen:
+    image: alpine:3.20
+    container_name: mg-cert-gen
+    volumes:
+      - ./security/gen_certs.sh:/gen_certs.sh:ro
+      - ./security/certs:/certs
+    entrypoint: ["/bin/sh", "-c", 'apk add --no-cache openssl && tr -d "\r" < /gen_certs.sh | sh']
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: mg-mosquitto
+    restart: unless-stopped
+    depends_on:
+      cert-gen:
+        condition: service_completed_successfully
+    ports:
+      - "8883:8883"
+    volumes:
+      - ./security/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./security/aclfile:/mosquitto/config/aclfile:ro
+      - ./security/certs:/mosquitto/certs:ro
+      - mosquitto_data:/mosquitto/data
+
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: mg-influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=${INFLUXDB_USER:-admin}
+      - DOCKER_INFLUXDB_INIT_PASSWORD=${INFLUXDB_PASS:-microgrid_admin_pass}
+      - DOCKER_INFLUXDB_INIT_ORG=${INFLUXDB_ORG:-se461t-microgrid}
+      - DOCKER_INFLUXDB_INIT_BUCKET=${INFLUXDB_BUCKET:-energy_telemetry}
+      - DOCKER_INFLUXDB_INIT_RETENTION=${INFLUXDB_RETENTION:-30d}
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=${INFLUXDB_TOKEN:-se461t-dev-token-2026}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+
+  nodered:
+    image: nodered/node-red:3.1
+    container_name: mg-nodered
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+      - influxdb
+    ports:
+      - "1880:1880"
+    volumes:
+      - ./nodered:/data
+      - ./security/certs:/certs:ro
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: mg-grafana
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASS:-microgrid_grafana_2026}
+      - INFLUXDB_TOKEN=${INFLUXDB_TOKEN:-se461t-dev-token-2026}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+
+  edge-gateway:
+    image: python:3.11-slim
+    container_name: mg-edge-gateway
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    working_dir: /app
+    ports:
+      - "5683:5683/udp"
+    volumes:
+      - ./gateway:/app
+      - ./security/certs:/certs:ro
+    command: >
+      sh -c "if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt && python coap_mqtt_bridge.py; else echo 'Gateway waiting for Step 3 code...' && sleep infinity; fi"
+
+  webui:
+    image: python:3.11-slim
+    container_name: mg-webui
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    working_dir: /app
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./webui:/app
+      - ./security/certs:/certs:ro
+    command: >
+      sh -c "if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt && uvicorn app:app --host 0.0.0.0 --port 8000; else echo 'WebUI waiting for Step 4 code...' && sleep infinity; fi"
+
+volumes:
+  mosquitto_data:
+  influxdb_data:
+  grafana_data:

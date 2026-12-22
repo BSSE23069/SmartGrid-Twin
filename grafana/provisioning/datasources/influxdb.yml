@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: MicrogridInfluxDB
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: se461t-microgrid
+      defaultBucket: energy_telemetry
+      tlsSkipVerify: true
+    secureJsonData:
+      token: ${INFLUXDB_TOKEN}
