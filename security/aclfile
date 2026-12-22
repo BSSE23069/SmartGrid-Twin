@@ -1,0 +1,21 @@
+user edge-gateway
+topic readwrite microgrid/#
+
+user esp32-node01
+topic write microgrid/zone1/telemetry
+topic write microgrid/zone1/status
+topic write microgrid/zone1/shadow/reported
+topic read microgrid/zone1/shadow/desired
+topic read microgrid/zone1/ota/notify
+
+user nodered
+topic read microgrid/+/telemetry
+topic read microgrid/+/status
+topic read microgrid/+/shadow/reported
+topic write microgrid/+/shadow/desired
+
+user webui
+topic read microgrid/+/telemetry
+topic read microgrid/+/status
+topic read microgrid/+/shadow/reported
+topic write microgrid/+/shadow/desired
