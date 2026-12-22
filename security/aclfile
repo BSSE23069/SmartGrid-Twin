@@ -19,3 +19,6 @@ topic read microgrid/+/telemetry
 topic read microgrid/+/status
 topic read microgrid/+/shadow/reported
 topic write microgrid/+/shadow/desired
+
+user ota-publisher
+topic write microgrid/+/ota/notify
