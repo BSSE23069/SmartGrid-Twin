@@ -10,6 +10,8 @@ influxdb_data/
 mosquitto_data/
 grafana_data/
 nodered/node_modules/
+nodered/.npm/
+nodered/lib/
 nodered/.config.*
 nodered/flows_cred.json
 leactures/
