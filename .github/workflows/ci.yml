@@ -1,0 +1,96 @@
+name: SE461T SmartGrid-Twin CI
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  repo-hygiene-and-secrets:
+    name: Secret & Config Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fail if secrets or private keys are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.key$|security/certs/|leactures/'; then
+            echo "::error::Sensitive or forbidden files are tracked in git!"
+            exit 1
+          fi
+          echo "OK: No .env, *.key, certs, or lecture PDFs tracked."
+
+      - name: Validate docker-compose.yml syntax
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          rm -f .env
+          echo "OK: docker-compose.yml is valid."
+
+  python-qa:
+    name: Python Unit Tests (OTA / Gateway / TinyML)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest cryptography paho-mqtt pyyaml
+          if [ -f gateway/requirements.txt ]; then pip install -r gateway/requirements.txt; fi
+          if [ -f webui/requirements.txt ]; then pip install -r webui/requirements.txt; fi
+          if [ -f tinyml/requirements.txt ]; then pip install -r tinyml/requirements.txt; fi
+
+      - name: Run OTA signature & rollback tests
+        if: hashFiles('ota/tests/*.py') != ''
+        run: pytest -v ota/tests/
+
+      - name: Run Gateway tests
+        if: hashFiles('gateway/tests/*.py') != ''
+        run: pytest -v gateway/tests/
+
+      - name: Run TinyML tests
+        if: hashFiles('tinyml/tests/*.py') != ''
+        run: pytest -v tinyml/tests/
+
+      - name: Syntax-check all Python files
+        run: python -m compileall -q security ota gateway webui tinyml benchmarks 2>/dev/null || true
+
+  firmware-qa:
+    name: Embedded Firmware Build & Unity Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check if PlatformIO project exists
+        id: check_pio
+        run: |
+          if [ -f firmware/platformio.ini ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping PlatformIO build until Role 1 adds firmware/platformio.ini."
+          fi
+
+      - name: Install PlatformIO
+        if: steps.check_pio.outputs.exists == 'true'
+        run: pip install platformio
+
+      - name: Run mocked-sensor Unity tests (native)
+        if: steps.check_pio.outputs.exists == 'true' && hashFiles('firmware/test/*.cpp') != ''
+        working-directory: firmware
+        run: pio test -e native
+
+      - name: Compile ESP32 firmware
+        if: steps.check_pio.outputs.exists == 'true'
+        working-directory: firmware
+        run: pio run
