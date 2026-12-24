@@ -8,10 +8,10 @@ telemetry readings and produces an INT8 TFLite model for resource-constrained no
 | File | Status | Purpose |
 | :--- | :--- | :--- |
 | `generate_dataset.py` | ✅ Step 1 | Synthetic labelled telemetry dataset + class summary |
-| `train_model.py` | planned (Step 2) | Train classifier, report accuracy/precision/recall/F1 + confusion matrix |
+| `train_model.py` | ✅ Step 2 | Train MLP classifier, report accuracy/precision/recall/F1 + confusion matrix |
 | `export_tflite.py` | planned (Step 3) | Export INT8 `.tflite`, `model_header.h`, `metrics.json` footprint |
 | `inference_service.py` | planned (Step 3) | Python scorer producing `tinyml_risk` (0–1) |
-| `requirements.txt` | ✅ Step 1 | Python dependencies (extended as later steps need them) |
+| `requirements.txt` | ✅ Step 2 | Python dependencies (extended as later steps need them) |
 
 ## Dataset
 
@@ -50,6 +50,30 @@ Output is printed to the terminal (class balance, feature ranges, first rows) an
 - `tinyml/data/dataset_summary.json`
 
 The generator is deterministic for a fixed `--seed`, so every teammate gets identical data.
+
+## Training (Step 2)
+
+```powershell
+# generate dataset first if you have not already
+python tinyml/generate_dataset.py
+
+# train + evaluate (StandardScaler -> MLP 7 -> 16 -> 8 -> 4)
+python tinyml/train_model.py
+```
+
+The training script auto-generates the default dataset if `tinyml/data/microgrid_telemetry.csv`
+is missing. Useful options: `--hidden 16,8`, `--test-size 0.2`, `--seed 42`, `--out-dir tinyml/artifacts`.
+
+**Outputs** in `tinyml/artifacts/` (gitignored, regenerated locally):
+- `model.joblib` — fitted scaler + MLP + feature/class metadata
+- `metrics.json` — test accuracy, precision/recall/F1 (macro & weighted), per-class metrics,
+  confusion matrix, architecture/parameter count
+- `classification_report.txt` — sklearn per-class text report
+- `confusion_matrix.png` — dark-theme raw + row-normalised confusion matrix for the report
+
+The model is a tiny MLP (`7 -> 16 -> 8 -> 4`, 300 parameters at default settings) trained with
+early stopping on a stratified 80/20 train/test split. Test metrics are printed to the terminal
+and written to `metrics.json`.
 
 ## Integration target
 
