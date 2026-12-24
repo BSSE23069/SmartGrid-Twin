@@ -1,0 +1,3 @@
+# Step 1: dataset generation only. Training/export deps are added in later steps.
+numpy>=1.26
+pandas>=2.1

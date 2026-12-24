@@ -1,0 +1,6 @@
+# Runtime artifacts (generated locally, not committed)
+data/
+artifacts/
+models/
+*.tflite
+__pycache__/
