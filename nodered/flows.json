@@ -1,0 +1,273 @@
+[
+  {
+    "id": "a1b2c3d4e5f60001",
+    "type": "tab",
+    "label": "SmartGrid Ingestion",
+    "disabled": false,
+    "info": "Step 4: mTLS MQTT (telemetry/status/shadow reported) -> InfluxDB energy_telemetry bucket."
+  },
+  {
+    "id": "a1b2c3d4e5f60012",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Telemetry (QoS1)",
+    "topic": "microgrid/+/telemetry",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 80,
+    "wires": [
+      [
+        "a1b2c3d4e5f60015"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60013",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Status / LWT (QoS1)",
+    "topic": "microgrid/+/status",
+    "qos": "1",
+    "datatype": "auto",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 180,
+    "wires": [
+      [
+        "a1b2c3d4e5f60016"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60014",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Shadow Reported (QoS1)",
+    "topic": "microgrid/+/shadow/reported",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 280,
+    "wires": [
+      [
+        "a1b2c3d4e5f60017"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60015",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Telemetry -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar p = msg.payload;\nif (typeof p === \"string\") {\n    try { p = JSON.parse(p); } catch (e) { node.warn(\"telemetry: invalid JSON\"); return null; }\n}\nif (!p || typeof p !== \"object\") { node.warn(\"telemetry: payload is not an object\"); return null; }\n\nvar fields = [];\n[\n    \"solar_kw\", \"load_kw\", \"grid_import_kw\", \"battery_soc\",\n    \"voltage_v\", \"current_a\", \"temp_c\", \"tinyml_risk\"\n].forEach(function (k) {\n    var v = p[k];\n    if (typeof v === \"number\" && isFinite(v)) { fields.push(k + \"=\" + v); }\n});\n\nif (p.breakers && typeof p.breakers === \"object\") {\n    [\"critical\", \"hvac\", \"ev_charger\"].forEach(function (name) {\n        fields.push(\"breaker_\" + name + \"=\" + (p.breakers[name] ? \"1i\" : \"0i\"));\n    });\n}\nif (typeof p.seq === \"number\" && isFinite(p.seq)) {\n    fields.push(\"seq=\" + Math.trunc(p.seq) + \"i\");\n}\nif (!fields.length) { node.warn(\"telemetry: no numeric fields\"); return null; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = p.zone || parts[1] || \"unknown\";\nvar device = p.device_id || \"unknown\";\nvar ts = (typeof p.ts === \"number\" && isFinite(p.ts)) ? Math.trunc(p.ts) : Math.floor(Date.now() / 1000);\n\nvar tags = [\n    \"zone=\" + esc(zone),\n    \"device_id=\" + esc(device),\n    \"fsm_state=\" + esc(p.fsm_state || \"UNKNOWN\"),\n    \"payload_fmt=\" + esc(p.payload_fmt || \"json\")\n].join(\",\");\n\nmsg.payload = \"microgrid_telemetry,\" + tags + \" \" + fields.join(\",\") + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_telemetry\", zone: zone };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 80,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60016",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Status -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar raw = msg.payload;\nvar status = \"\";\nvar parsedObj = null;\nif (typeof raw === \"string\") {\n    var t = raw.trim();\n    try {\n        var parsed = JSON.parse(t);\n        if (typeof parsed === \"string\") { status = parsed; }\n        else if (parsed && typeof parsed === \"object\") { parsedObj = parsed; status = parsed.status ? String(parsed.status) : t; }\n        else { status = t; }\n    } catch (e) {\n        status = t;\n    }\n} else if (raw && typeof raw === \"object\") {\n    parsedObj = raw;\n    status = raw.status ? String(raw.status) : JSON.stringify(raw);\n} else {\n    status = String(raw);\n}\nstatus = status.trim().replace(/^\"|\"$/g, \"\");\nif (!status) { status = \"unknown\"; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = (parsedObj && parsedObj.zone) ? parsedObj.zone : (parts[1] || \"unknown\");\nvar ts = (parsedObj && typeof parsedObj.ts === \"number\" && isFinite(parsedObj.ts))\n    ? Math.trunc(parsedObj.ts)\n    : Math.floor(Date.now() / 1000);\nvar online = (status === \"online\") ? \"1i\" : \"0i\";\n\nmsg.payload = \"microgrid_status,zone=\" + esc(zone) + \",status=\" + esc(status) + \" online=\" + online + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_status\", zone: zone };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 180,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60017",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Reported -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar p = msg.payload;\nif (typeof p === \"string\") {\n    try { p = JSON.parse(p); } catch (e) { node.warn(\"reported: invalid JSON\"); return null; }\n}\nif (!p || typeof p !== \"object\") { node.warn(\"reported: payload is not an object\"); return null; }\n\nvar fields = [];\nif (typeof p.version === \"number\" && isFinite(p.version)) {\n    fields.push(\"version=\" + Math.trunc(p.version) + \"i\");\n}\nif (typeof p.delta === \"boolean\") {\n    fields.push(\"delta=\" + (p.delta ? \"1i\" : \"0i\"));\n}\nif (p.breakers && typeof p.breakers === \"object\") {\n    [\"critical\", \"hvac\", \"ev_charger\"].forEach(function (name) {\n        fields.push(\"breaker_\" + name + \"=\" + (p.breakers[name] ? \"1i\" : \"0i\"));\n    });\n}\nif (!fields.length) { node.warn(\"reported: no numeric fields\"); return null; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = p.zone || parts[1] || \"unknown\";\nvar ts = (typeof p.ts === \"number\" && isFinite(p.ts)) ? Math.trunc(p.ts) : Math.floor(Date.now() / 1000);\nvar tags = [\n    \"zone=\" + esc(zone),\n    \"fsm_state=\" + esc(p.fsm_state || \"UNKNOWN\"),\n    \"fw_version=\" + esc(p.fw_version || \"unknown\")\n].join(\",\");\n\nmsg.payload = \"microgrid_shadow_reported,\" + tags + \" \" + fields.join(\",\") + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_shadow_reported\", zone: zone };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 280,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60018",
+    "type": "http request",
+    "z": "a1b2c3d4e5f60001",
+    "name": "InfluxDB write",
+    "method": "POST",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "http://influxdb:8086/api/v2/write?org=se461t-microgrid&bucket=energy_telemetry&precision=s",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 700,
+    "y": 180,
+    "wires": [
+      [
+        "a1b2c3d4e5f60019"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60019",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Write result",
+    "func": "var info = msg._influx || {};\nvar code = msg.statusCode || 0;\nif (code >= 200 && code < 300) {\n    msg.payload = \"InfluxDB \" + code + \" \" + (info.measurement || \"\") + (info.zone ? \" zone=\" + info.zone : \"\");\n} else {\n    msg.payload = \"InfluxDB ERROR \" + code + \" \" + (info.measurement || \"\") + \" \" + (msg.payload || \"\");\n}\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 920,
+    "y": 180,
+    "wires": [
+      [
+        "a1b2c3d4e5f6001a"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6001a",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Influx write status",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1130,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f6001b",
+    "type": "catch",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Catch flow errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 160,
+    "y": 380,
+    "wires": [
+      [
+        "a1b2c3d4e5f6001c"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6001c",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Flow errors",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "error",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 420,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60011",
+    "type": "mqtt-broker",
+    "name": "Mosquitto mTLS",
+    "broker": "mosquitto",
+    "port": "8883",
+    "clientid": "nodered",
+    "autoConnect": true,
+    "usetls": true,
+    "tls": "a1b2c3d4e5f60010",
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "a1b2c3d4e5f60010",
+    "type": "tls-config",
+    "name": "Node-RED mTLS",
+    "cert": "/certs/nodered.crt",
+    "key": "/certs/nodered.key",
+    "ca": "/certs/ca.crt",
+    "certname": "",
+    "keyname": "",
+    "passphrase": "",
+    "verifyServerCertificate": true,
+    "verificationMode": "full",
+    "servername": "mosquitto",
+    "useUTC": false,
+    "tls": "1.2"
+  }
+]
