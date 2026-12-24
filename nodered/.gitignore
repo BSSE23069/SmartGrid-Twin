@@ -1,0 +1,12 @@
+# Node-RED runtime files (generated inside the container /data mount)
+node_modules/
+.npm/
+lib/
+.config.*
+.config.*.backup
+settings.js
+flows_cred.json
+.flows.json.backup
+.flows_cred.json.backup
+package-lock.json
+.sessions.json

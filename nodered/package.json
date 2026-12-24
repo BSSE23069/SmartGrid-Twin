@@ -1,0 +1,7 @@
+{
+  "name": "smartgrid-twin-nodered",
+  "version": "1.0.0",
+  "description": "SmartGrid-Twin Role 3: mTLS MQTT ingestion to InfluxDB and load-shedding rules",
+  "private": true,
+  "dependencies": {}
+}
