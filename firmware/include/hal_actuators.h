@@ -3,9 +3,15 @@
 namespace hal {
 
 struct BreakerState {
-  bool critical = true;
-  bool hvac = true;
-  bool ev_charger = true;
+  bool critical;
+  bool hvac;
+  bool ev_charger;
+
+  BreakerState(bool critical_on = true, bool hvac_on = true,
+               bool ev_charger_on = true)
+      : critical(critical_on),
+        hvac(hvac_on),
+        ev_charger(ev_charger_on) {}
 };
 
 // Hardware abstraction for relay/LED actuation so the FSM can be tested
