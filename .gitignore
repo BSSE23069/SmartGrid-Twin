@@ -12,4 +12,8 @@ grafana_data/
 nodered/node_modules/
 nodered/.config.*
 nodered/flows_cred.json
+gateway/data/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 leactures/
