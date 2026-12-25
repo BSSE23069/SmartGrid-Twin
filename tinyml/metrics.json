@@ -1,0 +1,236 @@
+{
+  "task": "4-class microgrid telemetry classification (peak-surge risk)",
+  "features": [
+    "solar_kw",
+    "load_kw",
+    "grid_import_kw",
+    "battery_soc",
+    "voltage_v",
+    "current_a",
+    "temp_c"
+  ],
+  "classes": [
+    "normal",
+    "peak_surge",
+    "battery_critical",
+    "sensor_fault"
+  ],
+  "model": {
+    "type": "sklearn.neural_network.MLPClassifier",
+    "architecture": [
+      7,
+      16,
+      8,
+      4
+    ],
+    "hidden_layer_sizes": [
+      16,
+      8
+    ],
+    "activation": "relu",
+    "optimizer": "adam",
+    "alpha": 0.001,
+    "batch_size": 64,
+    "learning_rate_init": 0.001,
+    "early_stopping": true,
+    "n_iter_no_change": 25,
+    "iterations_run": 81,
+    "parameter_count": 300,
+    "parameter_count_float32_bytes": 1200,
+    "random_state": 42
+  },
+  "split": {
+    "total": 6048,
+    "train": 4838,
+    "test": 1210,
+    "test_size": 0.2
+  },
+  "metrics": {
+    "accuracy": 0.996694,
+    "precision_macro": 0.997166,
+    "recall_macro": 0.993506,
+    "f1_macro": 0.995289,
+    "precision_weighted": 0.996713,
+    "recall_weighted": 0.996694,
+    "f1_weighted": 0.996677
+  },
+  "per_class": {
+    "normal": {
+      "precision": 0.996795,
+      "recall": 1.0,
+      "f1": 0.998395,
+      "support": 622
+    },
+    "peak_surge": {
+      "precision": 0.99187,
+      "recall": 1.0,
+      "f1": 0.995918,
+      "support": 244
+    },
+    "battery_critical": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 190
+    },
+    "sensor_fault": {
+      "precision": 1.0,
+      "recall": 0.974026,
+      "f1": 0.986842,
+      "support": 154
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "normal",
+      "peak_surge",
+      "battery_critical",
+      "sensor_fault"
+    ],
+    "matrix": [
+      [
+        622,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        244,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        190,
+        0
+      ],
+      [
+        2,
+        2,
+        0,
+        150
+      ]
+    ]
+  },
+  "float_metrics_recomputed": {
+    "accuracy": 0.996694,
+    "precision_macro": 0.997166,
+    "recall_macro": 0.993506,
+    "f1_macro": 0.995289,
+    "precision_weighted": 0.996713,
+    "recall_weighted": 0.996694,
+    "f1_weighted": 0.996677
+  },
+  "int8_metrics": {
+    "accuracy": 0.996694,
+    "precision_macro": 0.997166,
+    "recall_macro": 0.993506,
+    "f1_macro": 0.995289,
+    "precision_weighted": 0.996713,
+    "recall_weighted": 0.996694,
+    "f1_weighted": 0.996677
+  },
+  "int8_confusion_matrix": {
+    "labels": [
+      "normal",
+      "peak_surge",
+      "battery_critical",
+      "sensor_fault"
+    ],
+    "matrix": [
+      [
+        622,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        244,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        190,
+        0
+      ],
+      [
+        2,
+        2,
+        0,
+        150
+      ]
+    ]
+  },
+  "float_int8_prediction_agreement": 1.0,
+  "footprint": {
+    "parameter_count": 300,
+    "weight_int8_bytes": 272,
+    "bias_int32_bytes": 112,
+    "raw_tensor_bytes": 384,
+    "tflite_file_bytes": 1832,
+    "tflite_file_kb": 1.79,
+    "firmware_flash_bytes": 1832,
+    "firmware_flash_kb": 1.79,
+    "c_header_source_file_bytes": 13005,
+    "c_header_source_file_kb": 12.7,
+    "activation_buffer_bytes_int8": 35,
+    "input_int8_bytes": 7,
+    "output_int8_bytes": 4,
+    "estimated_runtime_ram_bytes": 35,
+    "note": "Firmware Flash = firmware_flash_bytes (the TFLite byte array; C header source text is larger because of hex formatting). Runtime RAM estimate covers int8 input/hidden/output activations only; TFLite Micro interpreter/tensor-arena overhead is additional."
+  },
+  "quantization": {
+    "input": {
+      "scale": 0.11001285664779399,
+      "zero_point": -13
+    },
+    "output": {
+      "scale": 0.3947311744440898,
+      "zero_point": 25
+    },
+    "scheme": "full-integer INT8 (per-tensor symmetric weights, asymmetric activations, INT32 bias)",
+    "layers": [
+      {
+        "layer": 0,
+        "shape_in": 7,
+        "shape_out": 16,
+        "weight_scale": 0.01056508,
+        "bias_scale": 0.0011622948,
+        "output_scale": 0.0706340742100072,
+        "output_zero_point": -128,
+        "activation": "RELU"
+      },
+      {
+        "layer": 1,
+        "shape_in": 16,
+        "shape_out": 8,
+        "weight_scale": 0.01085403,
+        "bias_scale": 0.0007666643,
+        "output_scale": 0.14735620840432262,
+        "output_zero_point": -128,
+        "activation": "RELU"
+      },
+      {
+        "layer": 2,
+        "shape_in": 8,
+        "shape_out": 4,
+        "weight_scale": 0.01463129,
+        "bias_scale": 0.0021560115,
+        "output_scale": 0.3947311744440898,
+        "output_zero_point": 25,
+        "activation": "NONE (logits)"
+      }
+    ]
+  },
+  "export_artifacts": {
+    "tflite": "tinyml/artifacts/peak_surge_int8.tflite",
+    "header": "tinyml/artifacts/model_header.h",
+    "float_weights": "tinyml/artifacts/model_float.npz",
+    "quant_report": "tinyml/artifacts/quant_report.json"
+  }
+}
