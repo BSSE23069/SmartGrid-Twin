@@ -228,9 +228,9 @@
     ]
   },
   "export_artifacts": {
-    "tflite": "C:\\Users\\jamsh\\Documents\\Github\\University_Work\\SmartGrid-Twin\\tinyml\\artifacts\\peak_surge_int8.tflite",
-    "header": "C:\\Users\\jamsh\\Documents\\Github\\University_Work\\SmartGrid-Twin\\tinyml\\artifacts\\model_header.h",
-    "float_weights": "C:\\Users\\jamsh\\Documents\\Github\\University_Work\\SmartGrid-Twin\\tinyml\\artifacts\\model_float.npz",
-    "quant_report": "C:\\Users\\jamsh\\Documents\\Github\\University_Work\\SmartGrid-Twin\\tinyml\\artifacts\\quant_report.json"
+    "tflite": "tinyml/artifacts/peak_surge_int8.tflite",
+    "header": "tinyml/artifacts/model_header.h",
+    "float_weights": "tinyml/artifacts/model_float.npz",
+    "quant_report": "tinyml/artifacts/quant_report.json"
   }
 }

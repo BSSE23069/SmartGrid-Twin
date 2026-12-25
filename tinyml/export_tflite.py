@@ -56,6 +56,16 @@ DEFAULT_MODEL = ROOT / "artifacts" / "model.joblib"
 DEFAULT_OUT_DIR = ROOT / "artifacts"
 DEFAULT_METRICS_OUT = ROOT / "metrics.json"
 
+
+def _portable_path(path: Path) -> str:
+    """Return a repo-relative POSIX path when possible so committed metrics are portable."""
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(ROOT.parent).as_posix()
+    except ValueError:
+        return resolved.as_posix()
+
+
 QMIN, QMAX = -128, 127
 
 
@@ -496,7 +506,7 @@ def export(
     }
 
     quant_report = {
-        "model_file": str(tflite_path),
+        "model_file": _portable_path(tflite_path),
         "architecture": [len(FEATURES), *[int(w.shape[0]) for w in weights]],
         "input_quantization": input_quant,
         "layers": [
@@ -525,10 +535,10 @@ def export(
         },
         "footprint": footprint,
         "artifacts": {
-            "tflite": str(tflite_path),
-            "header": str(header_path),
-            "float_weights": str(npz_path),
-            "quant_report": str(quant_report_path),
+            "tflite": _portable_path(tflite_path),
+            "header": _portable_path(header_path),
+            "float_weights": _portable_path(npz_path),
+            "quant_report": _portable_path(quant_report_path),
         },
     }
     quant_report_path.write_text(json.dumps(quant_report, indent=2), encoding="utf-8")
