@@ -8,6 +8,7 @@
 #include "fsm.h"
 #include "hal_esp32.h"
 #include "ring_buffer.h"
+#include "tinyml_hook.h"
 #include "transport.h"
 
 namespace {
@@ -144,6 +145,10 @@ void setup() {
   }
 
   Serial.println("[boot] SmartGrid-Twin firmware ready");
+  Serial.printf("[tinyml] model header %s\n",
+                tinyml_hook::modelCompiledIn()
+                    ? "found (supply a TFLite Micro runner to enable)"
+                    : "absent (using HAL heuristic risk)");
 }
 
 void loop() {
@@ -162,7 +167,11 @@ void loop() {
   if (now - last_sample_ms >= SAMPLE_INTERVAL_MS) {
     last_sample_ms = now;
 
-    const hal::SensorReading reading = sensors.read();
+    // The TinyML hook replaces the HAL heuristic risk only when a TFLite Micro
+    // runner is supplied; with nullptr the heuristic `reading.tinyml_risk`
+    // keeps the FSM operational in simulation and on fresh clones.
+    const hal::SensorReading reading =
+        tinyml_hook::applyRiskPrediction(sensors.read(), nullptr, nullptr);
     const fsm::Output output = load_shedding_fsm.update(reading);
 
     hal::BreakerState applied = output.breakers;
