@@ -1,27 +1,124 @@
 #include <Arduino.h>
 
+#include "codec.h"
+#include "fsm.h"
 #include "hal_esp32.h"
+#include "ring_buffer.h"
+#include "transport.h"
 
 namespace {
 hal::Esp32SensorHal sensors;
 hal::Esp32ActuatorHal actuators;
-uint32_t last_heartbeat_ms = 0;
-constexpr uint32_t HEARTBEAT_INTERVAL_MS = 1000;
+fsm::LoadSheddingFsm load_shedding_fsm;
+buffer::TelemetryRingBuffer offline_buffer(16);
+transport::StubTransport net_link;
+
+uint32_t sequence = 0;
+uint32_t last_sample_ms = 0;
+uint32_t last_shadow_poll_ms = 0;
+uint32_t last_drain_ms = 0;
+
+constexpr uint32_t SAMPLE_INTERVAL_MS = 1000;
+constexpr uint32_t SHADOW_POLL_INTERVAL_MS = 500;
+constexpr uint32_t DRAIN_INTERVAL_MS = 250;
+
+uint32_t last_desired_version = 0;
+bool manual_mode = false;
+
+codec::Telemetry buildTelemetry(const hal::SensorReading& reading,
+                                const fsm::Output& output,
+                                const hal::BreakerState& applied) {
+  codec::Telemetry telemetry;
+  telemetry.device_id = "esp32-node01";
+  telemetry.zone = "zone1";
+  telemetry.seq = ++sequence;
+  telemetry.ts = static_cast<uint32_t>(millis() / 1000UL);
+  telemetry.reading = reading;
+  telemetry.fsm_state = output.state;
+  telemetry.breakers = applied;
+  return telemetry;
+}
+
+bool sendTelemetry(const codec::Telemetry& telemetry) {
+  uint8_t payload[256];
+  const codec::EncodeResult encoded =
+      codec::encodeCbor(telemetry, payload, sizeof(payload));
+  if (!encoded.ok) return false;
+  return net_link.sendTelemetry(payload, encoded.bytes, true);
+}
+
+void pollShadow() {
+  transport::ShadowDesired desired;
+  if (!net_link.pollShadow(desired) || !desired.valid) return;
+  if (desired.version == last_desired_version) return;
+
+  last_desired_version = desired.version;
+  manual_mode = (desired.mode == transport::Mode::MANUAL);
+  if (manual_mode) {
+    actuators.applyBreakers(desired.breakers);
+  }
+  Serial.printf("[shadow] desired v=%lu mode=%s\n",
+                static_cast<unsigned long>(desired.version),
+                manual_mode ? "MANUAL" : "AUTO_SHED");
+}
+
+void drainOfflineBuffer() {
+  if (!net_link.connected()) return;
+  codec::Telemetry queued;
+  while (offline_buffer.peek(queued)) {
+    if (!sendTelemetry(queued)) break;
+    offline_buffer.pop(queued);
+  }
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   sensors.begin();
   actuators.begin();
-  Serial.println("[boot] SmartGrid-Twin firmware scaffold ready");
+  net_link.begin();
+  Serial.println("[boot] SmartGrid-Twin firmware ready");
 }
 
 void loop() {
   const uint32_t now = millis();
-  if (now - last_heartbeat_ms >= HEARTBEAT_INTERVAL_MS) {
-    last_heartbeat_ms = now;
+
+  if (now - last_shadow_poll_ms >= SHADOW_POLL_INTERVAL_MS) {
+    last_shadow_poll_ms = now;
+    pollShadow();
+  }
+
+  if (now - last_sample_ms >= SAMPLE_INTERVAL_MS) {
+    last_sample_ms = now;
+
     const hal::SensorReading reading = sensors.read();
-    Serial.printf("[heartbeat] solar=%.2fkW load=%.2fkW soc=%.1f%%\n",
-                  reading.solar_kw, reading.load_kw, reading.battery_soc);
+    const fsm::Output output = load_shedding_fsm.update(reading);
+
+    hal::BreakerState applied = output.breakers;
+    if (manual_mode) {
+      applied = actuators.readBreakers();
+    } else {
+      actuators.applyBreakers(output.breakers);
+    }
+
+    const codec::Telemetry telemetry = buildTelemetry(reading, output, applied);
+    if (net_link.connected() && sendTelemetry(telemetry)) {
+      // Sent immediately.
+    } else {
+      offline_buffer.push(telemetry);
+    }
+
+    Serial.printf(
+        "[tick] seq=%lu state=%s soc=%.1f%% load=%.2fkW buf=%u dropped=%lu\n",
+        static_cast<unsigned long>(telemetry.seq),
+        fsm::LoadSheddingFsm::stateName(output.state), reading.battery_soc,
+        reading.load_kw, static_cast<unsigned>(offline_buffer.size()),
+        static_cast<unsigned long>(offline_buffer.dropped()));
+  }
+
+  if (now - last_drain_ms >= DRAIN_INTERVAL_MS) {
+    last_drain_ms = now;
+    drainOfflineBuffer();
   }
 }
