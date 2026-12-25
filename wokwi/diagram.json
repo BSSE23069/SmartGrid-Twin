@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "author": "SmartGrid-Twin Role 1",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot-solar", "top": -140, "left": 320, "attrs": { "value": "55" } },
+    { "type": "wokwi-potentiometer", "id": "pot-load", "top": 0, "left": 320, "attrs": { "value": "45" } },
+    { "type": "wokwi-potentiometer", "id": "pot-soc", "top": 140, "left": 320, "attrs": { "value": "70" } },
+    { "type": "wokwi-dht22", "id": "dht", "top": -140, "left": 520, "attrs": {} },
+    { "type": "wokwi-ssd1306", "id": "oled", "top": 40, "left": 520, "attrs": {} },
+    { "type": "wokwi-led", "id": "led-critical", "top": 300, "left": 300, "attrs": { "color": "green" } },
+    { "type": "wokwi-led", "id": "led-hvac", "top": 300, "left": 400, "attrs": { "color": "yellow" } },
+    { "type": "wokwi-led", "id": "led-ev", "top": 300, "left": 500, "attrs": { "color": "red" } },
+    { "type": "wokwi-resistor", "id": "r-critical", "top": 360, "left": 300, "attrs": { "resistance": "220" } },
+    { "type": "wokwi-resistor", "id": "r-hvac", "top": 360, "left": 400, "attrs": { "resistance": "220" } },
+    { "type": "wokwi-resistor", "id": "r-ev", "top": 360, "left": 500, "attrs": { "resistance": "220" } },
+    { "type": "wokwi-pushbutton", "id": "btn-override", "top": 460, "left": 620, "attrs": { "color": "blue" } }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "esp:3V3", "pot-solar:VCC", "red", [] ],
+    [ "esp:GND.1", "pot-solar:GND", "black", [] ],
+    [ "pot-solar:SIG", "esp:D34", "orange", [] ],
+
+    [ "esp:3V3", "pot-load:VCC", "red", [] ],
+    [ "esp:GND.1", "pot-load:GND", "black", [] ],
+    [ "pot-load:SIG", "esp:D35", "orange", [] ],
+
+    [ "esp:3V3", "pot-soc:VCC", "red", [] ],
+    [ "esp:GND.1", "pot-soc:GND", "black", [] ],
+    [ "pot-soc:SIG", "esp:D32", "orange", [] ],
+
+    [ "esp:3V3", "dht:VCC", "red", [] ],
+    [ "esp:GND.1", "dht:GND", "black", [] ],
+    [ "dht:SDA", "esp:D4", "cyan", [] ],
+
+    [ "esp:3V3", "oled:VCC", "red", [] ],
+    [ "esp:GND.1", "oled:GND", "black", [] ],
+    [ "oled:SDA", "esp:D21", "blue", [] ],
+    [ "oled:SCL", "esp:D22", "yellow", [] ],
+
+    [ "esp:D25", "r-critical:1", "green", [] ],
+    [ "r-critical:2", "led-critical:A", "green", [] ],
+    [ "led-critical:C", "esp:GND.1", "black", [] ],
+
+    [ "esp:D26", "r-hvac:1", "yellow", [] ],
+    [ "r-hvac:2", "led-hvac:A", "yellow", [] ],
+    [ "led-hvac:C", "esp:GND.1", "black", [] ],
+
+    [ "esp:D27", "r-ev:1", "red", [] ],
+    [ "r-ev:2", "led-ev:A", "red", [] ],
+    [ "led-ev:C", "esp:GND.1", "black", [] ],
+
+    [ "esp:D14", "btn-override:1.l", "purple", [] ],
+    [ "btn-override:2.l", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}

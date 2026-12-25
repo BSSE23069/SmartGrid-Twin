@@ -9,6 +9,11 @@ class Esp32SensorHal : public ISensorHal {
  public:
   bool begin() override;
   SensorReading read() override;
+
+ private:
+  float last_temp_c_ = 25.0f;
+  uint32_t last_temp_read_ms_ = 0;
+  bool temp_initialized_ = false;
 };
 
 class Esp32ActuatorHal : public IActuatorHal {
