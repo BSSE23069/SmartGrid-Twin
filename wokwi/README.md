@@ -20,6 +20,8 @@ virtual circuit in `diagram.json`.
 
 ## Run it
 
+### Option A — VS Code extension (runs the real PlatformIO binary)
+
 1. Build the firmware:
    ```powershell
    cd firmware
@@ -30,6 +32,24 @@ virtual circuit in `diagram.json`.
    the command palette).
 3. Watch the serial monitor for `[boot]`, `[tx] CBOR payload ... bytes`, and
    `[tick] seq=... state=...` lines.
+
+### Option B — Wokwi web (quick demo / shareable link)
+
+Wokwi web cannot load the PlatformIO `.bin`, so `wokwi/sketch.ino` is a
+single-file bundle generated from `firmware/`:
+
+```powershell
+python wokwi/build_web_sketch.py
+```
+
+1. On `wokwi.com` create **New Project → ESP32 → Arduino**.
+2. Replace `diagram.json` with `wokwi/diagram.json`.
+3. Replace `sketch.ino` with `wokwi/sketch.ino`.
+4. Add `libraries.txt` with the contents of `wokwi/libraries.txt`.
+5. Click **Play**.
+
+Re-run `python wokwi/build_web_sketch.py` after any firmware change so the web
+sketch stays in sync with PlatformIO.
 
 ## Demo scenarios
 
