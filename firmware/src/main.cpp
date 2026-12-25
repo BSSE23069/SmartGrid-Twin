@@ -1,5 +1,9 @@
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 #include <Arduino.h>
+#include <Wire.h>
 
+#include "board_pins.h"
 #include "codec.h"
 #include "fsm.h"
 #include "hal_esp32.h"
@@ -12,18 +16,23 @@ hal::Esp32ActuatorHal actuators;
 fsm::LoadSheddingFsm load_shedding_fsm;
 buffer::TelemetryRingBuffer offline_buffer(16);
 transport::StubTransport net_link;
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+bool display_ready = false;
 
 uint32_t sequence = 0;
 uint32_t last_sample_ms = 0;
 uint32_t last_shadow_poll_ms = 0;
 uint32_t last_drain_ms = 0;
+uint32_t last_button_poll_ms = 0;
 
 constexpr uint32_t SAMPLE_INTERVAL_MS = 1000;
 constexpr uint32_t SHADOW_POLL_INTERVAL_MS = 500;
 constexpr uint32_t DRAIN_INTERVAL_MS = 250;
+constexpr uint32_t BUTTON_POLL_INTERVAL_MS = 50;
 
 uint32_t last_desired_version = 0;
 bool manual_mode = false;
+bool last_button_pressed = false;
 
 codec::Telemetry buildTelemetry(const hal::SensorReading& reading,
                                 const fsm::Output& output,
@@ -62,6 +71,16 @@ void pollShadow() {
                 manual_mode ? "MANUAL" : "AUTO_SHED");
 }
 
+void pollOverrideButton() {
+  const bool pressed = (digitalRead(board::PIN_BUTTON_OVERRIDE) == LOW);
+  if (pressed && !last_button_pressed) {
+    manual_mode = !manual_mode;
+    Serial.printf("[button] override -> %s\n",
+                  manual_mode ? "MANUAL" : "AUTO_SHED");
+  }
+  last_button_pressed = pressed;
+}
+
 void drainOfflineBuffer() {
   if (!net_link.connected()) return;
   codec::Telemetry queued;
@@ -71,6 +90,37 @@ void drainOfflineBuffer() {
   }
 }
 
+void updateDisplay(const hal::SensorReading& reading,
+                   const fsm::Output& output,
+                   const hal::BreakerState& applied) {
+  if (!display_ready) return;
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0);
+  display.print("State: ");
+  display.println(fsm::LoadSheddingFsm::stateName(output.state));
+  display.print("SoC: ");
+  display.print(reading.battery_soc, 1);
+  display.println("%");
+  display.print("Solar: ");
+  display.print(reading.solar_kw, 2);
+  display.println(" kW");
+  display.print("Load: ");
+  display.print(reading.load_kw, 2);
+  display.println(" kW");
+  display.print("Temp: ");
+  display.print(reading.temp_c, 1);
+  display.println(" C");
+  display.print("C:");
+  display.print(applied.critical ? "ON" : "OFF");
+  display.print(" H:");
+  display.print(applied.hvac ? "ON" : "OFF");
+  display.print(" E:");
+  display.println(applied.ev_charger ? "ON" : "OFF");
+  display.display();
+}
+
 }  // namespace
 
 void setup() {
@@ -78,11 +128,31 @@ void setup() {
   sensors.begin();
   actuators.begin();
   net_link.begin();
+
+  Wire.begin(board::PIN_OLED_SDA, board::PIN_OLED_SCL);
+  display_ready = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (display_ready) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(0, 0);
+    display.println("SmartGrid-Twin");
+    display.println("booting...");
+    display.display();
+  } else {
+    Serial.println("[display] SSD1306 not detected");
+  }
+
   Serial.println("[boot] SmartGrid-Twin firmware ready");
 }
 
 void loop() {
   const uint32_t now = millis();
+
+  if (now - last_button_poll_ms >= BUTTON_POLL_INTERVAL_MS) {
+    last_button_poll_ms = now;
+    pollOverrideButton();
+  }
 
   if (now - last_shadow_poll_ms >= SHADOW_POLL_INTERVAL_MS) {
     last_shadow_poll_ms = now;
@@ -108,6 +178,8 @@ void loop() {
     } else {
       offline_buffer.push(telemetry);
     }
+
+    updateDisplay(reading, output, applied);
 
     Serial.printf(
         "[tick] seq=%lu state=%s soc=%.1f%% load=%.2fkW buf=%u dropped=%lu\n",
