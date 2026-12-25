@@ -23,6 +23,7 @@ HEADERS = [
     "board_pins.h",
     "hal_sensors.h",
     "hal_actuators.h",
+    "tinyml_hook.h",
     "hal_esp32.h",
     "fsm.h",
     "codec.h",
