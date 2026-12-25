@@ -1,0 +1,1998 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>SmartGrid-Twin · Live Digital Twin</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --bg-soft: #0b1425;
+      --card: rgba(15, 25, 45, 0.86);
+      --card-strong: #101c33;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.26);
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --faint: #64748b;
+      --cyan: #22d3ee;
+      --sky: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --orange: #fb923c;
+      --red: #f87171;
+      --pink: #fb7185;
+      --purple: #a78bfa;
+      --track: #1b2740;
+      --radius: 18px;
+      --shadow: 0 18px 50px rgba(2, 6, 23, 0.34);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(1100px 520px at 10% -10%, rgba(34, 211, 238, 0.12), transparent 60%),
+        radial-gradient(900px 560px at 100% 0%, rgba(167, 139, 250, 0.10), transparent 55%),
+        linear-gradient(180deg, #070d19 0%, #0a1222 45%, #070d19 100%);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font: inherit; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 14px clamp(16px, 3vw, 34px);
+      background: rgba(7, 13, 25, 0.78);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      color: #06111f;
+      background: linear-gradient(135deg, var(--cyan), var(--green));
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.28);
+      flex: 0 0 auto;
+    }
+
+    .brand-mark svg { width: 23px; height: 23px; }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .brand .subtitle {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+    .status-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 30px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 25, 45, 0.75);
+      color: var(--muted);
+      font-size: 0.73rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill .dot,
+    .badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--faint);
+      flex: 0 0 auto;
+    }
+
+    .pill-green { color: var(--green); border-color: rgba(52, 211, 153, 0.32); background: rgba(16, 185, 129, 0.08); }
+    .pill-green .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14); }
+    .pill-amber { color: var(--amber); border-color: rgba(251, 191, 36, 0.32); background: rgba(245, 158, 11, 0.08); }
+    .pill-amber .dot { background: var(--amber); }
+    .pill-red { color: var(--red); border-color: rgba(248, 113, 113, 0.34); background: rgba(239, 68, 68, 0.08); }
+    .pill-red .dot { background: var(--red); box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.14); }
+
+    .clock {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .page {
+      width: min(1500px, 100%);
+      margin: 0 auto;
+      padding: 22px clamp(14px, 3vw, 34px) 38px;
+    }
+
+    .zone-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .zone-card {
+      position: relative;
+      display: block;
+      width: 100%;
+      padding: 14px 16px;
+      text-align: left;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+    }
+
+    .zone-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .zone-card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .zone-card.selected {
+      border-color: rgba(34, 211, 238, 0.58);
+      background: linear-gradient(180deg, rgba(17, 35, 57, 0.94), rgba(13, 24, 43, 0.94));
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.16), var(--shadow);
+    }
+
+    .zone-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .zone-name { font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; font-size: 0.8rem; color: #cbd5e1; }
+    .zone-card.selected .zone-name { color: #fff; }
+
+    .zone-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .zone-metric { min-width: 0; }
+    .zone-metric .mini-label { display: block; color: var(--faint); font-size: 0.67rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 3px; }
+    .zone-metric strong { display: block; font-size: 0.98rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .zone-metric strong.tone-green { color: var(--green); }
+    .zone-metric strong.tone-amber { color: var(--amber); }
+    .zone-metric strong.tone-red { color: var(--red); }
+    .zone-metric strong.tone-cyan { color: var(--cyan); }
+
+    .zone-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.7rem;
+    }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.62fr) minmax(340px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .main-col, .side-col { display: grid; gap: 18px; min-width: 0; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+      min-width: 0;
+      backdrop-filter: blur(10px);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 15px;
+    }
+
+    .card-head h2 { margin: 0; font-size: 0.98rem; letter-spacing: 0.005em; }
+    .card-sub { margin: 4px 0 0; color: var(--muted); font-size: 0.75rem; }
+    .accent { color: var(--cyan); text-transform: uppercase; letter-spacing: 0.03em; }
+    .head-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 24px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: rgba(15, 25, 45, 0.65);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .badge-green { color: var(--green); border-color: rgba(52, 211, 153, 0.30); background: rgba(16, 185, 129, 0.09); }
+    .badge-green .dot { background: var(--green); }
+    .badge-amber { color: var(--amber); border-color: rgba(251, 191, 36, 0.32); background: rgba(245, 158, 11, 0.09); }
+    .badge-amber .dot { background: var(--amber); }
+    .badge-red { color: var(--red); border-color: rgba(248, 113, 113, 0.34); background: rgba(239, 68, 68, 0.09); }
+    .badge-red .dot { background: var(--red); }
+    .badge-cyan { color: var(--cyan); border-color: rgba(34, 211, 238, 0.34); background: rgba(6, 182, 212, 0.09); }
+    .badge-cyan .dot { background: var(--cyan); }
+    .badge-purple { color: var(--purple); border-color: rgba(167, 139, 250, 0.34); background: rgba(139, 92, 246, 0.09); }
+    .badge-purple .dot { background: var(--purple); }
+    .badge-blue { color: var(--sky); border-color: rgba(56, 189, 248, 0.34); background: rgba(14, 165, 233, 0.09); }
+    .badge-blue .dot { background: var(--sky); }
+
+    .overview-grid { display: grid; grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.15fr); gap: 20px; align-items: center; }
+
+    .gauge-panel { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+    .gauge-box { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 126px; }
+    .gauge-wrap { position: relative; width: 132px; height: 132px; }
+    .gauge-wrap canvas { width: 100% !important; height: 100% !important; }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .gauge-center strong { font-size: 1.2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .gauge-center span { margin-top: 3px; color: var(--muted); font-size: 0.63rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    .gauge-caption { display: flex; align-items: center; justify-content: center; gap: 6px; color: #cbd5e1; font-size: 0.72rem; text-align: center; flex-wrap: wrap; }
+    .gauge-caption .muted { font-size: 0.67rem; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+    .dot-green { background: var(--green); }
+    .dot-amber { background: var(--amber); }
+    .dot-red { background: var(--red); }
+    .dot-cyan { background: var(--cyan); }
+
+    .mini-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .mini-stat {
+      background: rgba(8, 15, 29, 0.56);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      min-width: 0;
+    }
+    .mini-stat .mini-label { display: block; color: var(--faint); font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 5px; }
+    .mini-stat .mini-value { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+    .mini-stat strong { font-size: 1.02rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-stat .unit { color: var(--muted); font-size: 0.67rem; flex: 0 0 auto; }
+
+    .chart-wrap { position: relative; height: 270px; width: 100%; }
+    .chart-wrap canvas { width: 100% !important; height: 100% !important; }
+    .chart-empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--faint);
+      font-size: 0.8rem;
+      pointer-events: none;
+    }
+
+    .control-card .card-head { margin-bottom: 14px; }
+    .command-status { color: var(--muted); font-size: 0.7rem; font-weight: 600; text-align: right; max-width: 190px; overflow-wrap: anywhere; }
+    .command-status.tone-pending { color: var(--amber); }
+    .command-status.tone-ok { color: var(--green); }
+    .command-status.tone-error { color: var(--red); }
+
+    .mode-control {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px;
+      background: rgba(8, 15, 29, 0.56);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      margin-bottom: 14px;
+    }
+
+    .field-label { display: block; color: #d8e2f0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .field-hint { margin: 4px 0 0; color: var(--muted); font-size: 0.69rem; line-height: 1.45; }
+    .field-hint code { font-family: var(--mono); color: var(--cyan); font-size: 0.68rem; }
+    #control-zone-label code { font-family: var(--mono); color: var(--cyan); font-size: 0.68rem; }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #08101f;
+      flex: 0 0 auto;
+    }
+
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .segmented button:hover { color: #dbeafe; }
+    .segmented button[aria-pressed="true"] { background: rgba(34, 211, 238, 0.16); color: var(--cyan); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.24); }
+    .segmented button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+    .segmented button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .breaker-list { display: grid; gap: 9px; margin-bottom: 14px; }
+    .breaker-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(8, 15, 29, 0.5);
+      transition: border-color 160ms ease, background 160ms ease;
+    }
+    .breaker-row.has-delta { border-color: rgba(251, 191, 36, 0.4); background: rgba(120, 80, 10, 0.08); }
+
+    .breaker-meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .breaker-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: rgba(148, 163, 184, 0.10);
+      color: var(--muted);
+      flex: 0 0 auto;
+      font-size: 0.9rem;
+    }
+    .breaker-meta strong { display: block; font-size: 0.81rem; }
+    .breaker-meta span { display: block; color: var(--muted); font-size: 0.67rem; margin-top: 1px; }
+
+    .breaker-state { display: flex; align-items: center; gap: 12px; }
+    .breaker-state > div { display: flex; flex-direction: column; gap: 2px; min-width: 50px; }
+    .state-label { color: var(--faint); font-size: 0.59rem; text-transform: uppercase; letter-spacing: 0.07em; }
+    .state-value { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+    .state-value.state-on { color: var(--green); }
+    .state-value.state-off { color: var(--muted); }
+    .state-value.state-unknown { color: var(--faint); }
+
+    .delta-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(52, 211, 153, 0.28);
+      flex: 0 0 auto;
+    }
+    .delta-dot.active { background: var(--amber); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16); }
+
+    .toggle {
+      position: relative;
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: #1a253b;
+      cursor: pointer;
+      padding: 0;
+      transition: background 160ms ease, border-color 160ms ease;
+      flex: 0 0 auto;
+    }
+    .toggle .toggle-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #94a3b8;
+      transition: transform 160ms ease, background 160ms ease;
+    }
+    .toggle[aria-checked="true"] { background: rgba(52, 211, 153, 0.24); border-color: rgba(52, 211, 153, 0.55); }
+    .toggle[aria-checked="true"] .toggle-knob { transform: translateX(18px); background: var(--green); }
+    .toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .shadow-summary {
+      padding: 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(8, 15, 29, 0.5);
+      margin-bottom: 12px;
+    }
+    .shadow-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .shadow-versions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.67rem; }
+    .shadow-versions strong { color: #cbd5e1; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .inferred-note { margin: 9px 0 0; padding: 8px 9px; border-radius: 9px; color: #fcd34d; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(251, 191, 36, 0.22); font-size: 0.68rem; line-height: 1.4; }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: rgba(148, 163, 184, 0.08);
+      color: #dbeafe;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+    .secondary-btn:hover { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.4); }
+    .secondary-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    .secondary-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-list { margin: 0; display: grid; gap: 0; }
+    .status-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.09); }
+    .status-list > div:last-child { border-bottom: 0; padding-bottom: 0; }
+    .status-list dt { color: var(--muted); font-size: 0.7rem; }
+    .status-list dd { margin: 0; color: #dbeafe; font-size: 0.73rem; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+
+    .events-card .card-head { margin-bottom: 12px; }
+    .event-log { display: grid; gap: 8px; max-height: 370px; overflow-y: auto; padding-right: 3px; }
+    .event-log::-webkit-scrollbar { width: 6px; }
+    .event-log::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+    .event-empty { color: var(--faint); font-size: 0.75rem; padding: 14px 4px; text-align: center; }
+
+    .event-item {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--faint);
+      border-radius: 10px;
+      padding: 9px 10px;
+      background: rgba(8, 15, 29, 0.5);
+    }
+    .event-item.severity-info { border-left-color: var(--sky); }
+    .event-item.severity-warn { border-left-color: var(--amber); }
+    .event-item.severity-critical { border-left-color: var(--red); background: rgba(127, 29, 29, 0.12); }
+    .event-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
+    .event-time { margin-left: auto; color: var(--faint); font-family: var(--mono); font-size: 0.62rem; white-space: nowrap; }
+    .event-zone { color: var(--muted); font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .event-code { color: #94a3b8; font-family: var(--mono); font-size: 0.6rem; overflow-wrap: anywhere; }
+    .event-message { margin: 0; color: #cbd5e1; font-size: 0.7rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 50;
+      max-width: min(380px, calc(100vw - 36px));
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: rgba(10, 18, 34, 0.96);
+      color: #e2e8f0;
+      box-shadow: 0 16px 40px rgba(2, 6, 23, 0.5);
+      font-size: 0.76rem;
+      line-height: 1.4;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.success { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+    .toast.error { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+
+    @media (max-width: 1120px) {
+      .layout-grid { grid-template-columns: 1fr; }
+      .side-col { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+      .events-card { grid-column: 1 / -1; }
+      .event-log { max-height: 300px; }
+    }
+
+    @media (max-width: 860px) {
+      .overview-grid { grid-template-columns: 1fr; }
+      .gauge-panel { justify-content: flex-start; }
+      .mini-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 720px) {
+      .topbar { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .topbar-right { width: 100%; justify-content: space-between; }
+      .zone-strip { grid-template-columns: 1fr; }
+      .side-col { grid-template-columns: 1fr; }
+      .events-card { grid-column: auto; }
+      .overview-grid { gap: 16px; }
+      .gauge-wrap { width: 118px; height: 118px; }
+      .chart-wrap { height: 230px; }
+      .breaker-row { grid-template-columns: minmax(0, 1fr) auto; }
+      .breaker-state { grid-column: 1 / -1; grid-row: 2; padding-left: 40px; }
+      .toggle { grid-column: 2; grid-row: 1; }
+      .mini-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 460px) {
+      .brand h1 { font-size: 0.96rem; }
+      .brand .subtitle { font-size: 0.69rem; }
+      .zone-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .zone-metric strong { font-size: 0.86rem; }
+      .gauge-panel { justify-content: center; }
+      .status-list > div { padding: 8px 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M13.2 2.2 4.8 13.1h5.7l-1 8.7 8.7-11.4h-5.9l.9-8.2Z"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SmartGrid-Twin</h1>
+        <p class="subtitle">Live Digital Twin · 3-Zone Microgrid</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="status-pills">
+        <span id="ws-pill" class="pill pill-amber" title="Browser WebSocket connection to the FastAPI backend">
+          <span class="dot"></span>
+          <span id="ws-pill-text">WebSocket connecting</span>
+        </span>
+        <span id="mqtt-pill" class="pill" title="Backend mTLS MQTT bridge to Mosquitto">
+          <span class="dot"></span>
+          <span id="mqtt-pill-text">MQTT checking</span>
+        </span>
+      </div>
+      <div id="clock" class="clock">--</div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="zone-strip" id="zone-strip" aria-label="Select a microgrid zone"></section>
+
+    <section class="layout-grid">
+      <div class="main-col">
+        <section class="card overview-card" aria-labelledby="selected-zone-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="selected-zone-heading">Selected zone <span class="accent" id="selected-zone-title">zone1</span></h2>
+              <p class="card-sub" id="selected-zone-sub">Awaiting live telemetry…</p>
+            </div>
+            <div class="head-badges">
+              <span id="selected-fsm-badge" class="badge">FSM —</span>
+              <span id="selected-lwt-badge" class="badge"><span class="dot"></span><span id="selected-lwt-text">UNKNOWN</span></span>
+            </div>
+          </div>
+
+          <div class="overview-grid">
+            <div class="gauge-panel">
+              <div class="gauge-box">
+                <div class="gauge-wrap">
+                  <canvas id="soc-gauge" aria-label="Battery state of charge gauge"></canvas>
+                  <div class="gauge-center">
+                    <strong id="soc-gauge-value">—</strong>
+                    <span>Battery SoC</span>
+                  </div>
+                </div>
+                <div class="gauge-caption">
+                  <span class="legend-dot dot-green"></span>
+                  <span>Battery SoC</span>
+                  <span class="muted">shed &lt; 25%</span>
+                </div>
+              </div>
+              <div class="gauge-box">
+                <div class="gauge-wrap">
+                  <canvas id="risk-gauge" aria-label="TinyML peak-surge risk gauge"></canvas>
+                  <div class="gauge-center">
+                    <strong id="risk-gauge-value">—</strong>
+                    <span>TinyML risk</span>
+                  </div>
+                </div>
+                <div class="gauge-caption">
+                  <span class="legend-dot dot-amber"></span>
+                  <span>Surge risk</span>
+                  <span class="muted">shed &gt; 0.80</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mini-stats" aria-label="Latest telemetry readings">
+              <div class="mini-stat">
+                <span class="mini-label">Solar</span>
+                <div class="mini-value"><strong id="stat-solar">—</strong><span class="unit">kW</span></div>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-label">Load</span>
+                <div class="mini-value"><strong id="stat-load">—</strong><span class="unit">kW</span></div>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-label">Grid import</span>
+                <div class="mini-value"><strong id="stat-grid">—</strong><span class="unit">kW</span></div>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-label">Voltage</span>
+                <div class="mini-value"><strong id="stat-voltage">—</strong><span class="unit">V</span></div>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-label">Current</span>
+                <div class="mini-value"><strong id="stat-current">—</strong><span class="unit">A</span></div>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-label">Temperature</span>
+                <div class="mini-value"><strong id="stat-temp">—</strong><span class="unit">°C</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card chart-card" aria-labelledby="power-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="power-heading">Power flow</h2>
+              <p class="card-sub">Live solar, load and grid import (kW) for the selected zone</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="power-chart" aria-label="Solar, load and grid import power flow chart"></canvas>
+            <div id="power-empty" class="chart-empty">Waiting for telemetry…</div>
+          </div>
+        </section>
+
+        <section class="card chart-card" aria-labelledby="trend-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="trend-heading">Battery &amp; TinyML trend</h2>
+              <p class="card-sub">Battery SoC (%) vs. peak-surge risk probability over recent telemetry</p>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="trend-chart" aria-label="Battery SoC and TinyML surge risk trend chart"></canvas>
+            <div id="trend-empty" class="chart-empty">Waiting for telemetry…</div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side-col">
+        <section class="card control-card" aria-labelledby="control-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="control-heading">Breaker control</h2>
+              <p class="card-sub" id="control-zone-label">zone1 · <code>microgrid/zone1/shadow/desired</code></p>
+            </div>
+            <span id="command-status" class="command-status">Ready</span>
+          </div>
+
+          <div class="mode-control">
+            <div>
+              <span class="field-label">Mode</span>
+              <p class="field-hint">AUTO_SHED follows cloud rules; MANUAL holds UI breakers.</p>
+            </div>
+            <div class="segmented" id="mode-switch" role="group" aria-label="Control mode">
+              <button type="button" id="mode-auto" data-mode="AUTO_SHED" aria-pressed="false">AUTO</button>
+              <button type="button" id="mode-manual" data-mode="MANUAL" aria-pressed="true">MANUAL</button>
+            </div>
+          </div>
+
+          <div class="breaker-list" id="breaker-list">
+            <div class="breaker-row" data-breaker="critical">
+              <div class="breaker-meta">
+                <span class="breaker-icon" aria-hidden="true">⚡</span>
+                <div><strong>Critical</strong><span>Essential bus</span></div>
+              </div>
+              <div class="breaker-state">
+                <div><span class="state-label">Desired</span><span id="desired-critical" class="state-value state-unknown">—</span></div>
+                <div><span class="state-label">Reported</span><span id="reported-critical" class="state-value state-unknown">—</span></div>
+                <span id="delta-critical" class="delta-dot" title="Desired matches reported"></span>
+              </div>
+              <button type="button" class="toggle" data-breaker="critical" role="switch" aria-checked="true" aria-label="Toggle critical breaker">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="breaker-row" data-breaker="hvac">
+              <div class="breaker-meta">
+                <span class="breaker-icon" aria-hidden="true">❄</span>
+                <div><strong>HVAC</strong><span>Climate load</span></div>
+              </div>
+              <div class="breaker-state">
+                <div><span class="state-label">Desired</span><span id="desired-hvac" class="state-value state-unknown">—</span></div>
+                <div><span class="state-label">Reported</span><span id="reported-hvac" class="state-value state-unknown">—</span></div>
+                <span id="delta-hvac" class="delta-dot" title="Desired matches reported"></span>
+              </div>
+              <button type="button" class="toggle" data-breaker="hvac" role="switch" aria-checked="true" aria-label="Toggle HVAC breaker">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+
+            <div class="breaker-row" data-breaker="ev_charger">
+              <div class="breaker-meta">
+                <span class="breaker-icon" aria-hidden="true">🔌</span>
+                <div><strong>EV charger</strong><span>Shed first</span></div>
+              </div>
+              <div class="breaker-state">
+                <div><span class="state-label">Desired</span><span id="desired-ev_charger" class="state-value state-unknown">—</span></div>
+                <div><span class="state-label">Reported</span><span id="reported-ev_charger" class="state-value state-unknown">—</span></div>
+                <span id="delta-ev_charger" class="delta-dot" title="Desired matches reported"></span>
+              </div>
+              <button type="button" class="toggle" data-breaker="ev_charger" role="switch" aria-checked="true" aria-label="Toggle EV charger breaker">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="shadow-summary">
+            <div class="shadow-summary-row">
+              <span class="field-label">Shadow delta</span>
+              <span id="delta-badge" class="badge badge-green"><span class="dot"></span><span id="delta-text">SYNCED</span></span>
+            </div>
+            <p id="delta-detail" class="field-hint">Desired and reported states are in sync.</p>
+            <div class="shadow-versions">
+              <span>Desired <strong id="desired-version">—</strong></span>
+              <span>Reported <strong id="reported-version">—</strong></span>
+              <span>Source <strong id="desired-source">—</strong></span>
+            </div>
+            <p id="inferred-note" class="inferred-note hidden">Desired is inferred from the reported shadow until a WebUI command is sent.</p>
+          </div>
+
+          <button type="button" id="restore-btn" class="secondary-btn">Restore all breakers (MANUAL)</button>
+        </section>
+
+        <section class="card status-card" aria-labelledby="meta-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="meta-heading">Zone telemetry</h2>
+              <p class="card-sub" id="status-zone-sub">zone1</p>
+            </div>
+          </div>
+          <dl class="status-list">
+            <div><dt>Device</dt><dd id="meta-device">—</dd></div>
+            <div><dt>Sequence</dt><dd id="meta-seq">—</dd></div>
+            <div><dt>FSM state</dt><dd id="meta-fsm">—</dd></div>
+            <div><dt>Last telemetry</dt><dd id="meta-last-telemetry">—</dd></div>
+            <div><dt>Payload format</dt><dd id="meta-format">—</dd></div>
+            <div><dt>LWT / status</dt><dd id="meta-status">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="card events-card" aria-labelledby="events-heading">
+          <div class="card-head">
+            <div>
+              <h2 id="events-heading">Real-time event log</h2>
+              <p class="card-sub">INFO / WARN / CRITICAL transitions and commands</p>
+            </div>
+            <span id="event-count" class="badge">0</span>
+          </div>
+          <div id="event-log" class="event-log" role="log" aria-live="polite"></div>
+        </section>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script>
+    (() => {
+      "use strict";
+
+      const BREAKERS = ["critical", "hvac", "ev_charger"];
+      const BREAKER_LABELS = { critical: "critical", hvac: "hvac", ev_charger: "ev_charger" };
+      const MODES = ["AUTO_SHED", "MANUAL"];
+      const MAX_HISTORY = 60;
+      const MAX_EVENTS = 200;
+      const CHART_COLORS = {
+        green: "#34d399",
+        amber: "#fbbf24",
+        red: "#f87171",
+        cyan: "#22d3ee",
+        sky: "#38bdf8",
+        pink: "#fb7185",
+        purple: "#a78bfa",
+        track: "#1b2740",
+        grid: "rgba(148, 163, 184, 0.09)",
+        ticks: "#94a3b8",
+        faint: "#64748b",
+      };
+
+      const state = {
+        ws: null,
+        wsConnected: false,
+        reconnectTimer: null,
+        reconnectDelay: 1000,
+        heartbeatTimer: null,
+        selectedZone: "zone1",
+        zones: {},
+        events: [],
+        eventIds: new Set(),
+        config: {
+          zones: ["zone1", "zone2", "zone3"],
+          breakers: BREAKERS,
+          modes: MODES,
+          thresholds: {},
+        },
+        mqtt: { connected: false, host: "—", port: 8883, error: null },
+        histories: {},
+        charts: {},
+        zoneRefs: {},
+        commandStatus: { text: "Ready", tone: "" },
+        toastTimer: null,
+        lastSnapshotAt: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      // ------------------------------------------------------------------
+      // Formatting helpers
+      // ------------------------------------------------------------------
+      function num(value) {
+        if (value === null || value === undefined || value === "") return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? n : null;
+      }
+
+      function fmt(value, digits = 1, fallback = "—") {
+        const n = num(value);
+        return n === null ? fallback : n.toFixed(digits);
+      }
+
+      function fmtPercent(value, digits = 1) {
+        const n = num(value);
+        return n === null ? "—" : `${n.toFixed(digits)}%`;
+      }
+
+      function epochSeconds(value) {
+        const n = num(value);
+        if (n === null) return null;
+        return n > 1e12 ? n / 1000 : n;
+      }
+
+      function fmtClockFromEpoch(seconds) {
+        const s = epochSeconds(seconds);
+        if (s === null) return "—";
+        return new Date(s * 1000).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function fmtClockFromIso(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function fmtDateTimeFromIso(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleString([], {
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function fmtLabelFromTelemetryTs(ts) {
+        const s = epochSeconds(ts);
+        if (s === null) return fmtClockFromEpoch(Date.now() / 1000);
+        return fmtClockFromEpoch(s);
+      }
+
+      function normaliseBreakers(raw) {
+        if (!raw || typeof raw !== "object") return null;
+        const result = {};
+        for (const name of BREAKERS) result[name] = raw[name] !== false;
+        return result;
+      }
+
+      function effectiveBreakers(zoneState) {
+        const desired = normaliseBreakers(zoneState?.desired?.breakers);
+        if (desired) return desired;
+        const reported = normaliseBreakers(zoneState?.reported?.breakers);
+        if (reported) return reported;
+        const telemetry = normaliseBreakers(zoneState?.telemetry?.breakers);
+        if (telemetry) return telemetry;
+        return { critical: true, hvac: true, ev_charger: true };
+      }
+
+      function effectiveMode(zoneState) {
+        const mode = zoneState?.desired?.mode || zoneState?.mode;
+        return MODES.includes(mode) ? mode : "MANUAL";
+      }
+
+      function breakerText(value) {
+        if (value === null || value === undefined) return "—";
+        return value ? "ON" : "OFF";
+      }
+
+      function breakerClass(value) {
+        if (value === null || value === undefined) return "state-value state-unknown";
+        return `state-value ${value ? "state-on" : "state-off"}`;
+      }
+
+      function setText(id, text) {
+        const el = $(id);
+        if (el) el.textContent = text;
+      }
+
+      function setBadge(el, text, tone) {
+        if (!el) return;
+        const hasDot = el.querySelector(".dot") !== null;
+        el.className = `badge ${tone ? `badge-${tone}` : ""}`;
+        const textEl = el.querySelector("[data-badge-text]") || el;
+        if (textEl !== el) {
+          textEl.textContent = text;
+        } else if (hasDot) {
+          const dot = el.querySelector(".dot");
+          el.textContent = "";
+          if (dot) el.appendChild(dot);
+          const span = document.createElement("span");
+          span.textContent = text;
+          el.appendChild(span);
+        } else {
+          el.textContent = text;
+        }
+      }
+
+      function statusInfo(status) {
+        switch (status) {
+          case "online":
+            return { text: "ONLINE", tone: "green" };
+          case "offline_graceful":
+            return { text: "OFFLINE · GRACEFUL", tone: "amber" };
+          case "offline_unexpected":
+            return { text: "LWT OFFLINE", tone: "red" };
+          default:
+            return { text: "UNKNOWN", tone: "" };
+        }
+      }
+
+      function fsmTone(fsm) {
+        switch (fsm) {
+          case "NORMAL": return "green";
+          case "WARNING": return "amber";
+          case "SHEDDING": return "amber";
+          case "CRITICAL_ISOLATION": return "red";
+          case "RECOVERY": return "blue";
+          default: return "";
+        }
+      }
+
+      function riskTone(risk) {
+        if (risk === null) return "";
+        if (risk > 0.95) return "red";
+        if (risk > 0.80) return "amber";
+        return "green";
+      }
+
+      function socTone(soc) {
+        if (soc === null) return "";
+        if (soc < 15) return "red";
+        if (soc < 25) return "amber";
+        return "green";
+      }
+
+      // ------------------------------------------------------------------
+      // Charts
+      // ------------------------------------------------------------------
+      function chartDefaults() {
+        if (window.Chart) {
+          Chart.defaults.color = CHART_COLORS.ticks;
+          Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+          Chart.defaults.font.size = 11;
+        }
+      }
+
+      function makeGaugeChart(canvasId, color) {
+        const canvas = $(canvasId);
+        if (!canvas || !window.Chart) return null;
+        return new Chart(canvas, {
+          type: "doughnut",
+          data: {
+            datasets: [{
+              data: [0, 100],
+              backgroundColor: [color, CHART_COLORS.track],
+              borderColor: "rgba(0,0,0,0)",
+              borderWidth: 0,
+              hoverBackgroundColor: [color, CHART_COLORS.track],
+              hoverBorderColor: "rgba(0,0,0,0)",
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "76%",
+            rotation: -90,
+            circumference: 360,
+            animation: { duration: 250 },
+            plugins: {
+              legend: { display: false },
+              tooltip: { enabled: false },
+            },
+          },
+        });
+      }
+
+      function makePowerChart() {
+        const canvas = $("power-chart");
+        if (!canvas || !window.Chart) return null;
+        return new Chart(canvas, {
+          type: "line",
+          data: {
+            labels: [],
+            datasets: [
+              {
+                label: "Solar kW",
+                data: [],
+                borderColor: CHART_COLORS.green,
+                backgroundColor: "rgba(52, 211, 153, 0.12)",
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHoverBackgroundColor: CHART_COLORS.green,
+              },
+              {
+                label: "Load kW",
+                data: [],
+                borderColor: CHART_COLORS.amber,
+                backgroundColor: "rgba(251, 191, 36, 0.08)",
+                fill: true,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHoverBackgroundColor: CHART_COLORS.amber,
+              },
+              {
+                label: "Grid import kW",
+                data: [],
+                borderColor: CHART_COLORS.sky,
+                backgroundColor: "rgba(56, 189, 248, 0.06)",
+                fill: false,
+                tension: 0.32,
+                borderWidth: 2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHoverBackgroundColor: CHART_COLORS.sky,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: CHART_COLORS.faint, maxTicksLimit: 8, maxRotation: 0, autoSkip: true },
+              },
+              y: {
+                grid: { color: CHART_COLORS.grid },
+                ticks: { color: CHART_COLORS.ticks, callback: (v) => `${v} kW` },
+              },
+            },
+            plugins: {
+              legend: {
+                display: true,
+                position: "top",
+                align: "end",
+                labels: { color: CHART_COLORS.ticks, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: "circle", padding: 14 },
+              },
+              tooltip: {
+                backgroundColor: "#0f172a",
+                borderColor: "rgba(148, 163, 184, 0.2)",
+                borderWidth: 1,
+                titleColor: "#e2e8f0",
+                bodyColor: "#cbd5e1",
+                callbacks: {
+                  label: (ctx) => ` ${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)} kW`,
+                },
+              },
+            },
+          },
+        });
+      }
+
+      function makeTrendChart() {
+        const canvas = $("trend-chart");
+        if (!canvas || !window.Chart) return null;
+        return new Chart(canvas, {
+          type: "line",
+          data: {
+            labels: [],
+            datasets: [
+              {
+                label: "Battery SoC (%)",
+                data: [],
+                yAxisID: "y",
+                borderColor: CHART_COLORS.cyan,
+                backgroundColor: "rgba(34, 211, 238, 0.08)",
+                fill: true,
+                tension: 0.3,
+                borderWidth: 2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHoverBackgroundColor: CHART_COLORS.cyan,
+              },
+              {
+                label: "TinyML risk",
+                data: [],
+                yAxisID: "y1",
+                borderColor: CHART_COLORS.pink,
+                backgroundColor: "rgba(251, 113, 133, 0.04)",
+                fill: false,
+                tension: 0.3,
+                borderWidth: 2,
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                pointHoverBackgroundColor: CHART_COLORS.pink,
+              },
+              {
+                label: "Risk warn 0.80",
+                data: [],
+                yAxisID: "y1",
+                borderColor: "rgba(251, 191, 36, 0.45)",
+                borderDash: [5, 5],
+                borderWidth: 1,
+                pointRadius: 0,
+                fill: false,
+              },
+              {
+                label: "Risk critical 0.95",
+                data: [],
+                yAxisID: "y1",
+                borderColor: "rgba(248, 113, 113, 0.45)",
+                borderDash: [5, 5],
+                borderWidth: 1,
+                pointRadius: 0,
+                fill: false,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: CHART_COLORS.faint, maxTicksLimit: 8, maxRotation: 0, autoSkip: true },
+              },
+              y: {
+                position: "left",
+                min: 0,
+                max: 100,
+                grid: { color: CHART_COLORS.grid },
+                ticks: { color: CHART_COLORS.ticks, callback: (v) => `${v}%` },
+              },
+              y1: {
+                position: "right",
+                min: 0,
+                max: 1,
+                grid: { drawOnChartArea: false },
+                ticks: { color: CHART_COLORS.ticks, callback: (v) => Number(v).toFixed(2) },
+              },
+            },
+            plugins: {
+              legend: {
+                display: true,
+                position: "top",
+                align: "end",
+                labels: {
+                  color: CHART_COLORS.ticks,
+                  boxWidth: 10,
+                  boxHeight: 10,
+                  usePointStyle: true,
+                  pointStyle: "circle",
+                  padding: 14,
+                  filter: (item) => !item.text.startsWith("Risk "),
+                },
+              },
+              tooltip: {
+                backgroundColor: "#0f172a",
+                borderColor: "rgba(148, 163, 184, 0.2)",
+                borderWidth: 1,
+                titleColor: "#e2e8f0",
+                bodyColor: "#cbd5e1",
+                filter: (item) => item.datasetIndex < 2,
+                callbacks: {
+                  label: (ctx) => {
+                    if (ctx.datasetIndex === 0) return ` Battery SoC: ${Number(ctx.parsed.y).toFixed(1)}%`;
+                    return ` TinyML risk: ${Number(ctx.parsed.y).toFixed(3)}`;
+                  },
+                },
+              },
+            },
+          },
+        });
+      }
+
+      function initCharts() {
+        chartDefaults();
+        state.charts.socGauge = makeGaugeChart("soc-gauge", CHART_COLORS.green);
+        state.charts.riskGauge = makeGaugeChart("risk-gauge", CHART_COLORS.green);
+        state.charts.power = makePowerChart();
+        state.charts.trend = makeTrendChart();
+      }
+
+      function ensureHistory(zone) {
+        if (!state.histories[zone]) {
+          state.histories[zone] = {
+            labels: [],
+            solar: [],
+            load: [],
+            grid: [],
+            soc: [],
+            risk: [],
+            riskWarn: [],
+            riskCritical: [],
+          };
+        }
+        return state.histories[zone];
+      }
+
+      function appendHistory(zone, telemetry) {
+        if (!telemetry || typeof telemetry !== "object") return;
+        const h = ensureHistory(zone);
+        const label = fmtLabelFromTelemetryTs(telemetry.ts);
+        h.labels.push(label);
+        h.solar.push(num(telemetry.solar_kw));
+        h.load.push(num(telemetry.load_kw));
+        h.grid.push(num(telemetry.grid_import_kw));
+        h.soc.push(num(telemetry.battery_soc));
+        h.risk.push(num(telemetry.tinyml_risk));
+        h.riskWarn.push(0.80);
+        h.riskCritical.push(0.95);
+        while (h.labels.length > MAX_HISTORY) {
+          h.labels.shift();
+          h.solar.shift();
+          h.load.shift();
+          h.grid.shift();
+          h.soc.shift();
+          h.risk.shift();
+          h.riskWarn.shift();
+          h.riskCritical.shift();
+        }
+      }
+
+      function seedHistoriesFromSnapshot() {
+        for (const zone of state.config.zones) {
+          const z = state.zones[zone];
+          if (!z) continue;
+          ensureHistory(zone);
+          if (state.histories[zone].labels.length === 0 && z.telemetry) {
+            appendHistory(zone, z.telemetry);
+          }
+        }
+      }
+
+      function updateGaugeChart(chart, percentValue, color) {
+        if (!chart) return;
+        const pct = Math.max(0, Math.min(100, percentValue === null ? 0 : percentValue));
+        chart.data.datasets[0].data = [pct, 100 - pct];
+        chart.data.datasets[0].backgroundColor = [color, CHART_COLORS.track];
+        chart.update("none");
+      }
+
+      function renderCharts() {
+        const zone = state.selectedZone;
+        const h = ensureHistory(zone);
+        const z = state.zones[zone] || {};
+        const telemetry = z.telemetry || {};
+        const soc = num(telemetry.battery_soc);
+        const risk = num(telemetry.tinyml_risk);
+
+        const socColor = socTone(soc) === "red" ? CHART_COLORS.red : socTone(soc) === "amber" ? CHART_COLORS.amber : CHART_COLORS.green;
+        const riskColor = riskTone(risk) === "red" ? CHART_COLORS.red : riskTone(risk) === "amber" ? CHART_COLORS.amber : CHART_COLORS.green;
+        updateGaugeChart(state.charts.socGauge, soc, socColor);
+        updateGaugeChart(state.charts.riskGauge, risk === null ? null : risk * 100, riskColor);
+
+        const power = state.charts.power;
+        if (power) {
+          power.data.labels = h.labels.slice();
+          power.data.datasets[0].data = h.solar.slice();
+          power.data.datasets[1].data = h.load.slice();
+          power.data.datasets[2].data = h.grid.slice();
+          power.update("none");
+          $("power-empty").classList.toggle("hidden", h.labels.length > 0);
+        }
+
+        const trend = state.charts.trend;
+        if (trend) {
+          trend.data.labels = h.labels.slice();
+          trend.data.datasets[0].data = h.soc.slice();
+          trend.data.datasets[1].data = h.risk.slice();
+          trend.data.datasets[2].data = h.riskWarn.slice();
+          trend.data.datasets[3].data = h.riskCritical.slice();
+          trend.update("none");
+          $("trend-empty").classList.toggle("hidden", h.labels.length > 0);
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Zone strip
+      // ------------------------------------------------------------------
+      function buildZoneStrip() {
+        const strip = $("zone-strip");
+        strip.replaceChildren();
+        state.zoneRefs = {};
+        for (const zone of state.config.zones) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "zone-card";
+          btn.dataset.zone = zone;
+          btn.setAttribute("aria-pressed", "false");
+
+          const top = document.createElement("div");
+          top.className = "zone-card-top";
+          const name = document.createElement("span");
+          name.className = "zone-name";
+          name.textContent = zone;
+          const statusBadge = document.createElement("span");
+          statusBadge.className = "badge";
+          const dot = document.createElement("span");
+          dot.className = "dot";
+          const statusText = document.createElement("span");
+          statusBadge.append(dot, statusText);
+          top.append(name, statusBadge);
+
+          const metrics = document.createElement("div");
+          metrics.className = "zone-metrics";
+          const metricRefs = {};
+          for (const [key, label] of [["soc", "SoC"], ["risk", "Risk"], ["load", "Load"]]) {
+            const box = document.createElement("div");
+            box.className = "zone-metric";
+            const labelEl = document.createElement("span");
+            labelEl.className = "mini-label";
+            labelEl.textContent = label;
+            const valueEl = document.createElement("strong");
+            valueEl.textContent = "—";
+            box.append(labelEl, valueEl);
+            metrics.appendChild(box);
+            metricRefs[key] = valueEl;
+          }
+
+          const foot = document.createElement("div");
+          foot.className = "zone-card-foot";
+          const fsmEl = document.createElement("span");
+          fsmEl.textContent = "FSM —";
+          const versionEl = document.createElement("span");
+          versionEl.textContent = "Desired —";
+          foot.append(fsmEl, versionEl);
+
+          btn.append(top, metrics, foot);
+          strip.appendChild(btn);
+          state.zoneRefs[zone] = {
+            card: btn,
+            statusBadge,
+            statusText,
+            soc: metricRefs.soc,
+            risk: metricRefs.risk,
+            load: metricRefs.load,
+            fsm: fsmEl,
+            version: versionEl,
+          };
+        }
+      }
+
+      function updateZoneStrip() {
+        for (const zone of state.config.zones) {
+          const refs = state.zoneRefs[zone];
+          if (!refs) continue;
+          const z = state.zones[zone] || {};
+          const telemetry = z.telemetry || {};
+          const selected = zone === state.selectedZone;
+          refs.card.classList.toggle("selected", selected);
+          refs.card.setAttribute("aria-pressed", selected ? "true" : "false");
+
+          const st = statusInfo(z.status || "unknown");
+          refs.statusBadge.className = `badge ${st.tone ? `badge-${st.tone}` : ""}`;
+          refs.statusText.textContent = st.text;
+
+          const soc = num(telemetry.battery_soc);
+          const risk = num(telemetry.tinyml_risk);
+          const load = num(telemetry.load_kw);
+          refs.soc.textContent = soc === null ? "—" : `${soc.toFixed(1)}%`;
+          refs.soc.className = socTone(soc) ? `tone-${socTone(soc)}` : "";
+          refs.risk.textContent = risk === null ? "—" : risk.toFixed(2);
+          refs.risk.className = riskTone(risk) ? `tone-${riskTone(risk)}` : "";
+          refs.load.textContent = load === null ? "—" : `${load.toFixed(1)} kW`;
+          refs.load.className = "";
+          refs.fsm.textContent = `FSM ${telemetry.fsm_state || "—"}`;
+          const desiredVersion = z.desired?.version;
+          refs.version.textContent = `Desired ${desiredVersion ?? "—"}`;
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Selected zone overview & metadata
+      // ------------------------------------------------------------------
+      function renderOverview() {
+        const zone = state.selectedZone;
+        const z = state.zones[zone] || {};
+        const telemetry = z.telemetry || {};
+        const st = statusInfo(z.status || "unknown");
+
+        setText("selected-zone-title", zone);
+        const device = telemetry.device_id || "awaiting device";
+        const seq = telemetry.seq !== undefined ? `seq ${telemetry.seq}` : "seq —";
+        const rx = z.telemetry_received_at ? fmtClockFromIso(z.telemetry_received_at) : "—";
+        setText("selected-zone-sub", `${device} · ${seq} · last telemetry ${rx}`);
+
+        const fsmBadge = $("selected-fsm-badge");
+        const fsm = telemetry.fsm_state || "—";
+        fsmBadge.className = `badge ${fsmTone(telemetry.fsm_state) ? `badge-${fsmTone(telemetry.fsm_state)}` : ""}`;
+        fsmBadge.textContent = `FSM ${fsm}`;
+
+        const lwtBadge = $("selected-lwt-badge");
+        lwtBadge.className = `badge ${st.tone ? `badge-${st.tone}` : ""}`;
+        setText("selected-lwt-text", st.text);
+
+        const soc = num(telemetry.battery_soc);
+        const risk = num(telemetry.tinyml_risk);
+        setText("soc-gauge-value", soc === null ? "—" : `${soc.toFixed(1)}%`);
+        setText("risk-gauge-value", risk === null ? "—" : risk.toFixed(3));
+
+        setText("stat-solar", fmt(telemetry.solar_kw, 2));
+        setText("stat-load", fmt(telemetry.load_kw, 2));
+        setText("stat-grid", fmt(telemetry.grid_import_kw, 2));
+        setText("stat-voltage", fmt(telemetry.voltage_v, 1));
+        setText("stat-current", fmt(telemetry.current_a, 1));
+        setText("stat-temp", fmt(telemetry.temp_c, 1));
+
+        renderMetadata();
+      }
+
+      function renderMetadata() {
+        const zone = state.selectedZone;
+        const z = state.zones[zone] || {};
+        const telemetry = z.telemetry || {};
+        setText("status-zone-sub", `${zone} · real-time MQTT telemetry`);
+        setText("meta-device", telemetry.device_id || "—");
+        setText("meta-seq", telemetry.seq !== undefined ? String(telemetry.seq) : "—");
+        setText("meta-fsm", telemetry.fsm_state || "—");
+        setText("meta-last-telemetry", z.telemetry_received_at ? fmtDateTimeFromIso(z.telemetry_received_at) : "—");
+        setText("meta-format", telemetry.payload_fmt || "—");
+        const st = statusInfo(z.status || "unknown");
+        setText("meta-status", `${st.text}${z.status && z.status !== "unknown" ? ` (${z.status})` : ""}`);
+      }
+
+      // ------------------------------------------------------------------
+      // Breaker controls & shadow delta
+      // ------------------------------------------------------------------
+      function setCommandStatus(text, tone = "") {
+        state.commandStatus = { text, tone };
+        const el = $("command-status");
+        if (!el) return;
+        el.textContent = text;
+        el.className = `command-status ${tone ? `tone-${tone}` : ""}`;
+      }
+
+      function renderControls() {
+        const zone = state.selectedZone;
+        const z = state.zones[zone] || {};
+        const desired = z.desired || null;
+        const reported = z.reported || null;
+        const desiredBreakers = normaliseBreakers(desired?.breakers);
+        const reportedBreakers = normaliseBreakers(reported?.breakers);
+        const deltaBreakers = z.delta_breakers || {};
+        const mode = effectiveMode(z);
+        const online = state.wsConnected;
+
+        setText("control-zone-label", "");
+        const controlLabel = $("control-zone-label");
+        controlLabel.replaceChildren();
+        controlLabel.append(document.createTextNode(`${zone} · `));
+        const code = document.createElement("code");
+        code.textContent = `microgrid/${zone}/shadow/desired`;
+        controlLabel.appendChild(code);
+
+        const cmdStatus = $("command-status");
+        cmdStatus.textContent = state.commandStatus.text;
+        cmdStatus.className = `command-status ${state.commandStatus.tone ? `tone-${state.commandStatus.tone}` : ""}`;
+
+        for (const modeName of MODES) {
+          const btn = modeName === "AUTO_SHED" ? $("mode-auto") : $("mode-manual");
+          btn.setAttribute("aria-pressed", mode === modeName ? "true" : "false");
+          btn.disabled = !online;
+        }
+
+        for (const name of BREAKERS) {
+          const desiredEl = $(`desired-${name}`);
+          const reportedEl = $(`reported-${name}`);
+          const deltaEl = $(`delta-${name}`);
+          const row = document.querySelector(`.breaker-row[data-breaker="${name}"]`);
+          const toggle = document.querySelector(`.toggle[data-breaker="${name}"]`);
+          const dVal = desiredBreakers ? desiredBreakers[name] : null;
+          const rVal = reportedBreakers ? reportedBreakers[name] : null;
+          desiredEl.textContent = breakerText(dVal);
+          desiredEl.className = breakerClass(dVal);
+          reportedEl.textContent = breakerText(rVal);
+          reportedEl.className = breakerClass(rVal);
+          const hasDelta = Boolean(deltaBreakers[name]);
+          deltaEl.classList.toggle("active", hasDelta);
+          deltaEl.title = hasDelta
+            ? `Delta: desired ${breakerText(dVal)} vs reported ${breakerText(rVal)}`
+            : "Desired matches reported";
+          row.classList.toggle("has-delta", hasDelta);
+          const toggleState = desiredBreakers ? desiredBreakers[name] : (reportedBreakers ? reportedBreakers[name] : true);
+          toggle.setAttribute("aria-checked", toggleState ? "true" : "false");
+          toggle.disabled = !online;
+        }
+
+        const deltaBadge = $("delta-badge");
+        const delta = Boolean(z.delta);
+        deltaBadge.className = `badge ${delta ? "badge-amber" : "badge-green"}`;
+        setText("delta-text", delta ? "DELTA" : "SYNCED");
+
+        const mismatches = BREAKERS.filter((name) => deltaBreakers[name]);
+        let detail = "Desired and reported states are in sync.";
+        if (z.desired_inferred) {
+          detail = "Desired is inferred from the latest reported shadow (no WebUI command yet).";
+        } else if (delta && mismatches.length > 0) {
+          detail = "Pending delta: " + mismatches.map((name) => {
+            const d = desiredBreakers ? breakerText(desiredBreakers[name]) : "—";
+            const r = reportedBreakers ? breakerText(reportedBreakers[name]) : "—";
+            return `${name} desired ${d} vs reported ${r}`;
+          }).join("; ");
+        } else if (delta) {
+          detail = "Gateway reported a shadow delta flag (transition in progress).";
+        }
+        setText("delta-detail", detail);
+        setText("desired-version", desired?.version !== undefined ? `v${desired.version}` : "—");
+        setText("reported-version", reported?.version !== undefined ? `v${reported.version}` : "—");
+        setText("desired-source", desired?.source || z.desired_source || "—");
+        $("inferred-note").classList.toggle("hidden", !z.desired_inferred);
+
+        $("restore-btn").disabled = !online;
+      }
+
+      function updateControlsAvailability() {
+        renderControls();
+      }
+
+      function sendDesired(zone, breakers, mode) {
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+          showToast("WebSocket is offline — command not sent.", "error");
+          return false;
+        }
+        const payload = {
+          type: "desired",
+          zone,
+          breakers: {
+            critical: Boolean(breakers.critical),
+            hvac: Boolean(breakers.hvac),
+            ev_charger: Boolean(breakers.ev_charger),
+          },
+          mode,
+        };
+        state.ws.send(JSON.stringify(payload));
+        setCommandStatus(`Publishing ${mode}…`, "pending");
+        return true;
+      }
+
+      function handleModeClick(mode) {
+        if (!MODES.includes(mode)) return;
+        const zone = state.selectedZone;
+        const z = state.zones[zone] || {};
+        const breakers = effectiveBreakers(z);
+        sendDesired(zone, breakers, mode);
+      }
+
+      function handleBreakerToggle(name) {
+        if (!BREAKERS.includes(name)) return;
+        const zone = state.selectedZone;
+        const z = state.zones[zone] || {};
+        const breakers = effectiveBreakers(z);
+        const nextMode = "MANUAL";
+        breakers[name] = !breakers[name];
+        if (sendDesired(zone, breakers, nextMode)) {
+          showToast(`Sent ${name} ${breakers[name] ? "ON" : "OFF"} · ${zone} (MANUAL)`, "success");
+        }
+      }
+
+      function handleRestore() {
+        const zone = state.selectedZone;
+        if (sendDesired(zone, { critical: true, hvac: true, ev_charger: true }, "MANUAL")) {
+          showToast(`Restore all breakers sent · ${zone} (MANUAL)`, "success");
+        }
+      }
+
+      // ------------------------------------------------------------------
+      // Event log
+      // ------------------------------------------------------------------
+      function addEvent(event, { render = true } = {}) {
+        if (!event || typeof event !== "object") return;
+        const id = event.id;
+        if (id !== undefined && state.eventIds.has(id)) return;
+        if (id !== undefined) state.eventIds.add(id);
+        state.events.unshift(event);
+        if (state.events.length > MAX_EVENTS) {
+          const removed = state.events.splice(MAX_EVENTS);
+          for (const old of removed) {
+            if (old && old.id !== undefined) state.eventIds.delete(old.id);
+          }
+        }
+        if (render) renderEvents();
+      }
+
+      function makeEventElement(event) {
+        const severity = String(event.severity || "INFO").toUpperCase();
+        const tone = severity === "CRITICAL" ? "red" : severity === "WARN" ? "amber" : "blue";
+        const item = document.createElement("div");
+        item.className = `event-item severity-${severity.toLowerCase()}`;
+
+        const top = document.createElement("div");
+        top.className = "event-top";
+        const sev = document.createElement("span");
+        sev.className = `badge badge-${tone}`;
+        sev.textContent = severity;
+        const zone = document.createElement("span");
+        zone.className = "event-zone";
+        zone.textContent = event.zone || "—";
+        const code = document.createElement("span");
+        code.className = "event-code";
+        code.textContent = event.code || "";
+        const time = document.createElement("span");
+        time.className = "event-time";
+        time.textContent = fmtClockFromEpoch(event.ts);
+        top.append(sev, zone, code, time);
+
+        const msg = document.createElement("p");
+        msg.className = "event-message";
+        msg.textContent = event.message || "";
+        item.append(top, msg);
+        return item;
+      }
+
+      function renderEvents() {
+        const log = $("event-log");
+        log.replaceChildren();
+        if (state.events.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "event-empty";
+          empty.textContent = "No events yet — waiting for MQTT status and telemetry…";
+          log.appendChild(empty);
+        } else {
+          const fragment = document.createDocumentFragment();
+          for (const event of state.events.slice(0, 100)) {
+            fragment.appendChild(makeEventElement(event));
+          }
+          log.appendChild(fragment);
+        }
+        setText("event-count", String(state.events.length));
+        log.scrollTop = 0;
+      }
+
+      // ------------------------------------------------------------------
+      // Status pills, toast, clock
+      // ------------------------------------------------------------------
+      function setWsPill(mode) {
+        const pill = $("ws-pill");
+        const text = $("ws-pill-text");
+        if (mode === "live") {
+          pill.className = "pill pill-green";
+          text.textContent = "WebSocket live";
+          pill.title = "Connected to FastAPI WebSocket /ws";
+        } else if (mode === "connecting") {
+          pill.className = "pill pill-amber";
+          text.textContent = "WebSocket connecting";
+          pill.title = "Connecting to FastAPI WebSocket /ws";
+        } else {
+          pill.className = "pill pill-red";
+          text.textContent = "WebSocket offline";
+          pill.title = "WebSocket disconnected; retrying automatically";
+        }
+      }
+
+      function setMqttPill() {
+        const pill = $("mqtt-pill");
+        const text = $("mqtt-pill-text");
+        const hostText = state.mqtt.host ? `${state.mqtt.host}:${state.mqtt.port}` : "broker";
+        if (state.mqtt.connected) {
+          pill.className = "pill pill-green";
+          text.textContent = `MQTT ${hostText}`;
+          pill.title = "Backend mTLS MQTT bridge connected";
+        } else {
+          pill.className = "pill pill-red";
+          text.textContent = "MQTT offline";
+          pill.title = state.mqtt.error || `MQTT bridge to ${hostText} is disconnected`;
+        }
+      }
+
+      function showToast(message, tone = "") {
+        const toast = $("toast");
+        toast.textContent = message;
+        toast.className = `toast show ${tone}`;
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          toast.className = "toast";
+        }, 3200);
+      }
+
+      function updateClock() {
+        const now = new Date();
+        setText(
+          "clock",
+          now.toLocaleDateString([], { weekday: "short", day: "2-digit", month: "short" }) +
+            " · " +
+            now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
+        );
+      }
+
+      // ------------------------------------------------------------------
+      // Message handling
+      // ------------------------------------------------------------------
+      function renderAll() {
+        updateZoneStrip();
+        renderOverview();
+        renderControls();
+        renderCharts();
+        renderEvents();
+        updateControlsAvailability();
+      }
+
+      function handleMessage(message) {
+        if (!message || typeof message !== "object") return;
+        switch (message.type) {
+          case "snapshot": {
+            const data = message.data || {};
+            state.zones = data.zones || {};
+            state.config = data.config || state.config;
+            state.mqtt = Object.assign({ connected: false, host: "—", port: 8883, error: null }, state.mqtt, data.mqtt || {});
+            state.events = [];
+            state.eventIds = new Set();
+            for (const event of data.events || []) addEvent(event, { render: false });
+            if (!state.config.zones.includes(state.selectedZone)) {
+              state.selectedZone = state.config.zones[0] || "zone1";
+            }
+            buildZoneStrip();
+            seedHistoriesFromSnapshot();
+            setMqttPill();
+            renderAll();
+            break;
+          }
+          case "telemetry": {
+            if (message.zone && message.state) state.zones[message.zone] = message.state;
+            appendHistory(message.zone, message.telemetry);
+            updateZoneStrip();
+            if (message.zone === state.selectedZone) {
+              renderOverview();
+              renderControls();
+              renderCharts();
+            }
+            break;
+          }
+          case "status": {
+            if (message.zone && message.state) state.zones[message.zone] = message.state;
+            updateZoneStrip();
+            if (message.zone === state.selectedZone) {
+              renderOverview();
+              renderControls();
+            }
+            break;
+          }
+          case "shadow": {
+            if (message.zone && message.state) state.zones[message.zone] = message.state;
+            if (state.zones[message.zone] && message.desired) {
+              state.zones[message.zone].desired = message.desired;
+              state.zones[message.zone].reported = message.reported;
+              state.zones[message.zone].delta = Boolean(message.delta);
+              state.zones[message.zone].delta_breakers = message.delta_breakers || {};
+              state.zones[message.zone].desired_inferred = Boolean(message.desired_inferred);
+            }
+            updateZoneStrip();
+            if (message.zone === state.selectedZone) {
+              renderControls();
+              renderOverview();
+              renderMetadata();
+            }
+            break;
+          }
+          case "event": {
+            addEvent(message.event);
+            break;
+          }
+          case "mqtt": {
+            state.mqtt = Object.assign({}, state.mqtt, {
+              connected: Boolean(message.connected),
+              error: message.error || null,
+              host: message.host || state.mqtt.host,
+              port: message.port || state.mqtt.port,
+            });
+            setMqttPill();
+            break;
+          }
+          case "ack": {
+            if (message.action === "desired") {
+              const version = message.desired?.version;
+              const mode = message.desired?.mode;
+              setCommandStatus(version !== undefined ? `Published v${version} · ${mode}` : "Desired published", "ok");
+              showToast(`${message.zone || state.selectedZone}: desired v${version ?? "?"} published (${mode ?? "—"})`, "success");
+            }
+            break;
+          }
+          case "error": {
+            const msg = message.message || "Command failed";
+            setCommandStatus(msg, "error");
+            showToast(msg, "error");
+            break;
+          }
+          case "pong":
+          default:
+            break;
+        }
+      }
+
+      function scheduleReconnect() {
+        clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = setTimeout(connectWebSocket, state.reconnectDelay);
+        state.reconnectDelay = Math.min(Math.round(state.reconnectDelay * 1.6), 5000);
+      }
+
+      function startHeartbeat() {
+        clearInterval(state.heartbeatTimer);
+        state.heartbeatTimer = setInterval(() => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            state.ws.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 20000);
+      }
+
+      function connectWebSocket() {
+        clearTimeout(state.reconnectTimer);
+        setWsPill("connecting");
+        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const url = `${proto}//${window.location.host}/ws`;
+        let ws;
+        try {
+          ws = new WebSocket(url);
+        } catch (err) {
+          setWsPill("offline");
+          scheduleReconnect();
+          return;
+        }
+        state.ws = ws;
+
+        ws.onopen = () => {
+          state.wsConnected = true;
+          state.reconnectDelay = 1000;
+          setWsPill("live");
+          startHeartbeat();
+          setCommandStatus("Ready", "");
+          renderControls();
+        };
+
+        ws.onmessage = (event) => {
+          let message;
+          try {
+            message = JSON.parse(event.data);
+          } catch (err) {
+            return;
+          }
+          handleMessage(message);
+        };
+
+        ws.onclose = () => {
+          state.wsConnected = false;
+          state.ws = null;
+          clearInterval(state.heartbeatTimer);
+          setWsPill("offline");
+          setCommandStatus("WebSocket offline", "error");
+          renderControls();
+          scheduleReconnect();
+        };
+
+        ws.onerror = () => {
+          try {
+            ws.close();
+          } catch (err) {
+            // ignore
+          }
+        };
+      }
+
+      // ------------------------------------------------------------------
+      // Event wiring & boot
+      // ------------------------------------------------------------------
+      function bindEvents() {
+        $("zone-strip").addEventListener("click", (event) => {
+          const card = event.target.closest(".zone-card");
+          if (!card) return;
+          const zone = card.dataset.zone;
+          if (!zone || !state.config.zones.includes(zone)) return;
+          if (state.selectedZone === zone) return;
+          state.selectedZone = zone;
+          renderAll();
+        });
+
+        $("mode-switch").addEventListener("click", (event) => {
+          const button = event.target.closest("button[data-mode]");
+          if (!button || button.disabled) return;
+          handleModeClick(button.dataset.mode);
+        });
+
+        $("breaker-list").addEventListener("click", (event) => {
+          const toggle = event.target.closest(".toggle[data-breaker]");
+          if (!toggle || toggle.disabled) return;
+          handleBreakerToggle(toggle.dataset.breaker);
+        });
+
+        $("restore-btn").addEventListener("click", () => {
+          if (!$("restore-btn").disabled) handleRestore();
+        });
+      }
+
+      function boot() {
+        updateClock();
+        setInterval(updateClock, 1000);
+        buildZoneStrip();
+        initCharts();
+        bindEvents();
+        renderAll();
+        connectWebSocket();
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", boot);
+      } else {
+        boot();
+      }
+    })();
+  </script>
+</body>
+</html>

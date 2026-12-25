@@ -1,0 +1,359 @@
+[
+  {
+    "id": "a1b2c3d4e5f60001",
+    "type": "tab",
+    "label": "SmartGrid Ingestion & Rules",
+    "disabled": false,
+    "info": "Step 4+5: mTLS MQTT ingestion into InfluxDB energy_telemetry, automated load-shedding via shadow/desired QoS2, and INFO/WARN/CRITICAL alerts."
+  },
+  {
+    "id": "a1b2c3d4e5f60012",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Telemetry (QoS1)",
+    "topic": "microgrid/+/telemetry",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 80,
+    "wires": [
+      [
+        "a1b2c3d4e5f60015",
+        "a1b2c3d4e5f60020"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60013",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Status / LWT (QoS1)",
+    "topic": "microgrid/+/status",
+    "qos": "1",
+    "datatype": "auto",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 200,
+    "wires": [
+      [
+        "a1b2c3d4e5f60016",
+        "a1b2c3d4e5f60021"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60014",
+    "type": "mqtt in",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Shadow Reported (QoS1)",
+    "topic": "microgrid/+/shadow/reported",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1b2c3d4e5f60011",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 320,
+    "wires": [
+      [
+        "a1b2c3d4e5f60017"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60015",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Telemetry -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar p = msg.payload;\nif (typeof p === \"string\") {\n    try { p = JSON.parse(p); } catch (e) { node.warn(\"telemetry: invalid JSON\"); return null; }\n}\nif (!p || typeof p !== \"object\") { node.warn(\"telemetry: payload is not an object\"); return null; }\n\nvar fields = [];\n[\n    \"solar_kw\", \"load_kw\", \"grid_import_kw\", \"battery_soc\",\n    \"voltage_v\", \"current_a\", \"temp_c\", \"tinyml_risk\"\n].forEach(function (k) {\n    var v = p[k];\n    if (typeof v === \"number\" && isFinite(v)) { fields.push(k + \"=\" + v); }\n});\n\nif (p.breakers && typeof p.breakers === \"object\") {\n    [\"critical\", \"hvac\", \"ev_charger\"].forEach(function (name) {\n        fields.push(\"breaker_\" + name + \"=\" + (p.breakers[name] ? \"1i\" : \"0i\"));\n    });\n}\nif (typeof p.seq === \"number\" && isFinite(p.seq)) {\n    fields.push(\"seq=\" + Math.trunc(p.seq) + \"i\");\n}\nif (!fields.length) { node.warn(\"telemetry: no numeric fields\"); return null; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = p.zone || parts[1] || \"unknown\";\nvar device = p.device_id || \"unknown\";\nvar ts = (typeof p.ts === \"number\" && isFinite(p.ts)) ? Math.trunc(p.ts) : Math.floor(Date.now() / 1000);\n\nvar tags = [\n    \"zone=\" + esc(zone),\n    \"device_id=\" + esc(device),\n    \"fsm_state=\" + esc(p.fsm_state || \"UNKNOWN\"),\n    \"payload_fmt=\" + esc(p.payload_fmt || \"json\")\n].join(\",\");\n\nmsg.payload = \"microgrid_telemetry,\" + tags + \" \" + fields.join(\",\") + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_telemetry\", zone: zone, count: 1 };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 60,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60016",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Status -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar raw = msg.payload;\nvar status = \"\";\nvar parsedObj = null;\nif (typeof raw === \"string\") {\n    var t = raw.trim();\n    try {\n        var parsed = JSON.parse(t);\n        if (typeof parsed === \"string\") { status = parsed; }\n        else if (parsed && typeof parsed === \"object\") { parsedObj = parsed; status = parsed.status ? String(parsed.status) : t; }\n        else { status = t; }\n    } catch (e) {\n        status = t;\n    }\n} else if (raw && typeof raw === \"object\") {\n    parsedObj = raw;\n    status = raw.status ? String(raw.status) : JSON.stringify(raw);\n} else {\n    status = String(raw);\n}\nstatus = status.trim().replace(/^\"|\"$/g, \"\");\nif (!status) { status = \"unknown\"; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = (parsedObj && parsedObj.zone) ? parsedObj.zone : (parts[1] || \"unknown\");\nvar ts = (parsedObj && typeof parsedObj.ts === \"number\" && isFinite(parsedObj.ts))\n    ? Math.trunc(parsedObj.ts)\n    : Math.floor(Date.now() / 1000);\nvar online = (status === \"online\") ? \"1i\" : \"0i\";\n\nmsg.payload = \"microgrid_status,zone=\" + esc(zone) + \",status=\" + esc(status) + \" online=\" + online + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_status\", zone: zone, count: 1 };\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 160,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60017",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Reported -> Line Protocol",
+    "func": "function esc(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\n\nvar p = msg.payload;\nif (typeof p === \"string\") {\n    try { p = JSON.parse(p); } catch (e) { node.warn(\"reported: invalid JSON\"); return null; }\n}\nif (!p || typeof p !== \"object\") { node.warn(\"reported: payload is not an object\"); return null; }\n\nvar fields = [];\nif (typeof p.version === \"number\" && isFinite(p.version)) {\n    fields.push(\"version=\" + Math.trunc(p.version) + \"i\");\n}\nif (typeof p.delta === \"boolean\") {\n    fields.push(\"delta=\" + (p.delta ? \"1i\" : \"0i\"));\n}\nif (p.breakers && typeof p.breakers === \"object\") {\n    [\"critical\", \"hvac\", \"ev_charger\"].forEach(function (name) {\n        fields.push(\"breaker_\" + name + \"=\" + (p.breakers[name] ? \"1i\" : \"0i\"));\n    });\n}\nif (!fields.length) { node.warn(\"reported: no numeric fields\"); return null; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = p.zone || parts[1] || \"unknown\";\nvar ts = (typeof p.ts === \"number\" && isFinite(p.ts)) ? Math.trunc(p.ts) : Math.floor(Date.now() / 1000);\nvar tags = [\n    \"zone=\" + esc(zone),\n    \"fsm_state=\" + esc(p.fsm_state || \"UNKNOWN\"),\n    \"fw_version=\" + esc(p.fw_version || \"unknown\")\n].join(\",\");\n\nmsg.payload = \"microgrid_shadow_reported,\" + tags + \" \" + fields.join(\",\") + \" \" + ts;\nmsg.headers = {\n    \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\nmsg._influx = { measurement: \"microgrid_shadow_reported\", zone: zone, count: 1 };\n\n// Cache latest reported shadow in flow context (useful for reconciliation/UI later).\nvar reported = flow.get(\"reportedShadow\") || {};\nreported[zone] = {\n    version: (typeof p.version === \"number\" && isFinite(p.version)) ? Math.trunc(p.version) : null,\n    fsm_state: p.fsm_state || \"UNKNOWN\",\n    breakers: (p.breakers && typeof p.breakers === \"object\") ? {\n        critical: !!p.breakers.critical,\n        hvac: !!p.breakers.hvac,\n        ev_charger: !!p.breakers.ev_charger\n    } : null,\n    delta: !!p.delta,\n    ts: ts\n};\nflow.set(\"reportedShadow\", reported);\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 310,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60020",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Auto-Shed & Alerts",
+    "func": "function escTag(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\nfunction escStr(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, '\\\\\"');\n}\n\nvar p = msg.payload;\nif (typeof p === \"string\") {\n    try { p = JSON.parse(p); } catch (e) { node.warn(\"auto-shed: invalid telemetry JSON\"); return [null, null, null]; }\n}\nif (!p || typeof p !== \"object\") { return [null, null, null]; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = p.zone || parts[1] || \"unknown\";\nvar now = Math.floor(Date.now() / 1000);\nvar ts = (typeof p.ts === \"number\" && isFinite(p.ts)) ? Math.trunc(p.ts) : now;\n\nvar soc = Number(p.battery_soc);\nvar risk = Number(p.tinyml_risk);\nvar load = Number(p.load_kw);\nvar volt = Number(p.voltage_v);\nvar curr = Number(p.current_a);\nvar temp = Number(p.temp_c);\nvar socText = isFinite(soc) ? soc.toFixed(1) : \"?\";\nvar riskText = isFinite(risk) ? risk.toFixed(3) : \"?\";\nvar loadText = isFinite(load) ? load.toFixed(2) : \"?\";\n\nvar state = context.get(\"alertState\") || {};\nif (!state[zone]) { state[zone] = {}; }\nvar zs = state[zone];\nvar alerts = [];\n\nfunction addAlert(severity, code, value, threshold, message, source) {\n    alerts.push({\n        zone: zone,\n        severity: severity,\n        code: code,\n        value: (typeof value === \"number\" && isFinite(value)) ? value : 0,\n        threshold: (typeof threshold === \"number\" && isFinite(threshold)) ? threshold : 0,\n        message: message,\n        source: source || \"telemetry\",\n        ts: ts\n    });\n}\n\nfunction transition(key, tier, onWarn, onCritical, onClear) {\n    var prev = zs[key] || \"none\";\n    if (tier === prev) { return; }\n    zs[key] = tier;\n    if (tier === \"warn\" && onWarn) {\n        addAlert(\"WARN\", onWarn.code, onWarn.value, onWarn.threshold, onWarn.message, \"telemetry\");\n    } else if (tier === \"critical\" && onCritical) {\n        addAlert(\"CRITICAL\", onCritical.code, onCritical.value, onCritical.threshold, onCritical.message, \"telemetry\");\n    } else if (tier === \"none\" && prev !== \"none\" && onClear) {\n        addAlert(\"INFO\", onClear.code, onClear.value, 0, onClear.message, \"telemetry\");\n    }\n}\n\n// 1) Battery SoC: WARN < 25%, CRITICAL < 15%\nvar socTier = \"none\";\nif (isFinite(soc)) {\n    if (soc < 15) { socTier = \"critical\"; }\n    else if (soc < 25) { socTier = \"warn\"; }\n}\ntransition(\"battery\", socTier,\n    { code: \"BATTERY_LOW\", value: soc, threshold: 25, message: \"Battery SoC \" + socText + \"% below 25% (load-shed threshold)\" },\n    { code: \"BATTERY_CRITICAL\", value: soc, threshold: 15, message: \"Battery SoC \" + socText + \"% below 15% (critical)\" },\n    { code: \"BATTERY_RECOVERED\", value: soc, message: \"Battery SoC recovered to \" + socText + \"%\" }\n);\n\n// 2) TinyML surge risk: WARN > 0.80, CRITICAL > 0.95\nvar riskTier = \"none\";\nif (isFinite(risk)) {\n    if (risk > 0.95) { riskTier = \"critical\"; }\n    else if (risk > 0.80) { riskTier = \"warn\"; }\n}\ntransition(\"risk\", riskTier,\n    { code: \"TINYML_RISK_WARN\", value: risk, threshold: 0.80, message: \"TinyML peak-surge risk \" + riskText + \" above 0.80\" },\n    { code: \"TINYML_RISK_CRITICAL\", value: risk, threshold: 0.95, message: \"TinyML peak-surge risk \" + riskText + \" above 0.95\" },\n    { code: \"TINYML_RISK_CLEARED\", value: risk, message: \"TinyML peak-surge risk cleared (\" + riskText + \")\" }\n);\n\n// 3) Overload: WARN load >= 7.5 kW, CRITICAL load >= 9.5 kW\nvar loadTier = \"none\";\nif (isFinite(load)) {\n    if (load >= 9.5) { loadTier = \"critical\"; }\n    else if (load >= 7.5) { loadTier = \"warn\"; }\n}\ntransition(\"overload\", loadTier,\n    { code: \"OVERLOAD_WARN\", value: load, threshold: 7.5, message: \"Zone load \" + loadText + \" kW above 7.5 kW overload warning\" },\n    { code: \"OVERLOAD_CRITICAL\", value: load, threshold: 9.5, message: \"Zone load \" + loadText + \" kW above 9.5 kW critical overload\" },\n    { code: \"OVERLOAD_CLEARED\", value: load, message: \"Zone load returned to \" + loadText + \" kW\" }\n);\n\n// 4) Sensor fault fallback\nvar sensorFault = (isFinite(volt) && (volt < 180 || volt > 250)) ||\n                  (isFinite(temp) && (temp > 80 || temp < 5)) ||\n                  (isFinite(curr) && curr > 60);\nvar sensorTier = sensorFault ? \"critical\" : \"none\";\ntransition(\"sensor\", sensorTier,\n    null,\n    { code: \"SENSOR_FAULT\", value: isFinite(temp) ? temp : (isFinite(volt) ? volt : curr), threshold: 80, message: \"Sensor out of range: V=\" + volt + \", I=\" + curr + \", T=\" + temp },\n    { code: \"SENSOR_RECOVERED\", value: isFinite(temp) ? temp : volt, message: \"Sensor readings returned to normal range\" }\n);\n\n// 5) Automated load-shedding rule:\n//    Trigger: battery_soc < 25 OR tinyml_risk > 0.80\n//    Publish microgrid/{zone}/shadow/desired (QoS 2, retained), source=nodered, mode=AUTO_SHED:\n//    shed ev_charger first, then hvac (critical remains ON). Release with hysteresis:\n//    battery_soc >= 30 AND tinyml_risk <= 0.60 AND FSM not SHEDDING/CRITICAL_ISOLATION.\nvar trigger = (isFinite(soc) && soc < 25) || (isFinite(risk) && risk > 0.80);\nvar recoveryOk = (isFinite(soc) && soc >= 30) && (isFinite(risk) && risk <= 0.60) &&\n                 p.fsm_state !== \"SHEDDING\" && p.fsm_state !== \"CRITICAL_ISOLATION\";\nvar autoState = zs.autoShed || \"normal\";\nvar desiredMsg = null;\nvar lastDesiredVersion = context.get(\"lastDesiredVersion\") || {};\n\nfunction publishDesired(breakers, reason) {\n    lastDesiredVersion[zone] = (lastDesiredVersion[zone] || 0) + 1;\n    context.set(\"lastDesiredVersion\", lastDesiredVersion);\n    var desired = {\n        version: lastDesiredVersion[zone],\n        ts: now,\n        source: \"nodered\",\n        breakers: breakers,\n        mode: \"AUTO_SHED\"\n    };\n    return {\n        topic: \"microgrid/\" + zone + \"/shadow/desired\",\n        payload: JSON.stringify(desired),\n        qos: 2,\n        retain: true,\n        _desired: desired,\n        _reason: reason\n    };\n}\n\nif (trigger && autoState !== \"shedding\") {\n    zs.autoShed = \"shedding\";\n    desiredMsg = publishDesired({ critical: true, hvac: false, ev_charger: false }, \"trigger\");\n    addAlert(\"WARN\", \"AUTO_SHED_ENGAGED\",\n        isFinite(soc) && soc < 25 ? soc : risk,\n        isFinite(soc) && soc < 25 ? 25 : 0.80,\n        \"Auto load-shed v\" + desiredMsg._desired.version + \": ev_charger=OFF then hvac=OFF (soc=\" + socText + \"%, risk=\" + riskText + \")\",\n        \"nodered\");\n} else if (!trigger && autoState === \"shedding\" && recoveryOk) {\n    zs.autoShed = \"normal\";\n    desiredMsg = publishDesired({ critical: true, hvac: true, ev_charger: true }, \"recovery\");\n    addAlert(\"INFO\", \"AUTO_SHED_RELEASED\",\n        isFinite(soc) ? soc : risk, 30,\n        \"Auto load-shed released v\" + desiredMsg._desired.version + \": breakers restored (soc=\" + socText + \"%, risk=\" + riskText + \")\",\n        \"nodered\");\n} else if (!trigger && autoState !== \"shedding\") {\n    zs.autoShed = \"normal\";\n}\n// Otherwise in hysteresis band: keep last shedding state until recovery threshold is met.\n\ncontext.set(\"alertState\", state);\n\nvar alertOut = null;\nvar debugOut = null;\nif (alerts.length) {\n    var lines = alerts.map(function (a) {\n        return \"microgrid_alerts,zone=\" + escTag(a.zone) +\n            \",severity=\" + escTag(a.severity) +\n            \",code=\" + escTag(a.code) +\n            \",source=\" + escTag(a.source) +\n            \" value=\" + a.value + \",threshold=\" + a.threshold +\n            ',message=\"' + escStr(a.message) + '\" ' + a.ts;\n    }).join(\"\\n\");\n    alertOut = {\n        payload: lines,\n        headers: {\n            \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n            \"Content-Type\": \"text/plain; charset=utf-8\"\n        },\n        _influx: { measurement: \"microgrid_alerts\", zone: zone, count: alerts.length }\n    };\n    var debugLines = alerts.map(function (a) {\n        return \"[\" + a.severity + \"] \" + a.zone + \" \" + a.code + \": \" + a.message;\n    });\n    if (desiredMsg) {\n        debugLines.push(\"[desired] \" + desiredMsg.topic + \" -> \" + desiredMsg.payload);\n    }\n    debugOut = { payload: debugLines.join(\"\\n\") };\n}\nreturn [alertOut, desiredMsg, debugOut];",
+    "outputs": 3,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 460,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ],
+      [
+        "a1b2c3d4e5f60022"
+      ],
+      [
+        "a1b2c3d4e5f60023"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60021",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Status -> Alerts (LWT)",
+    "func": "function escTag(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/ /g, \"\\\\ \").replace(/,/g, \"\\\\,\").replace(/=/g, \"\\\\=\");\n}\nfunction escStr(v) {\n    return String(v).replace(/\\\\/g, \"\\\\\\\\\").replace(/\"/g, '\\\\\"');\n}\n\nvar raw = msg.payload;\nvar status = \"\";\nvar parsedObj = null;\nif (typeof raw === \"string\") {\n    var t = raw.trim();\n    try {\n        var parsed = JSON.parse(t);\n        if (typeof parsed === \"string\") { status = parsed; }\n        else if (parsed && typeof parsed === \"object\") { parsedObj = parsed; status = parsed.status ? String(parsed.status) : t; }\n        else { status = t; }\n    } catch (e) {\n        status = t;\n    }\n} else if (raw && typeof raw === \"object\") {\n    parsedObj = raw;\n    status = raw.status ? String(raw.status) : String(raw);\n} else {\n    status = String(raw);\n}\nstatus = status.trim().replace(/^\"|\"$/g, \"\");\nif (!status) { status = \"unknown\"; }\n\nvar parts = (msg.topic || \"\").split(\"/\");\nvar zone = (parsedObj && parsedObj.zone) ? parsedObj.zone : (parts[1] || \"unknown\");\nvar ts = (parsedObj && typeof parsedObj.ts === \"number\" && isFinite(parsedObj.ts))\n    ? Math.trunc(parsedObj.ts)\n    : Math.floor(Date.now() / 1000);\n\n// Deduplicate repeated retained status messages.\nvar state = context.get(\"statusState\") || {};\nif (state[zone] === status) { return [null, null]; }\nstate[zone] = status;\ncontext.set(\"statusState\", state);\n\nvar severity = \"INFO\";\nvar code = \"STATUS_\" + status.toUpperCase().replace(/[^A-Z0-9_]/g, \"_\");\nvar value = 0;\nvar message = zone + \" status \" + status;\nif (status === \"online\") {\n    severity = \"INFO\";\n    code = \"STATUS_ONLINE\";\n    value = 1;\n    message = zone + \" node online\";\n} else if (status === \"offline_graceful\") {\n    severity = \"WARN\";\n    code = \"NODE_OFFLINE_GRACEFUL\";\n    value = 0;\n    message = zone + \" node went offline gracefully\";\n} else if (status === \"offline_unexpected\") {\n    severity = \"CRITICAL\";\n    code = \"LWT_OFFLINE_UNEXPECTED\";\n    value = 0;\n    message = zone + \" LWT: offline_unexpected\";\n} else {\n    severity = \"WARN\";\n}\n\nvar line = \"microgrid_alerts,zone=\" + escTag(zone) +\n    \",severity=\" + escTag(severity) +\n    \",code=\" + escTag(code) +\n    \",source=status value=\" + value + \",threshold=0\" +\n    ',message=\"' + escStr(message) + '\" ' + ts;\nvar alertMsg = {\n    payload: line,\n    headers: {\n        \"Authorization\": \"Token \" + (env.get(\"INFLUXDB_TOKEN\") || \"se461t-dev-token-2026\"),\n        \"Content-Type\": \"text/plain; charset=utf-8\"\n    },\n    _influx: { measurement: \"microgrid_alerts\", zone: zone, count: 1 }\n};\nvar debugMsg = { payload: \"[\" + severity + \"] \" + zone + \" \" + code + \": \" + message };\nreturn [alertMsg, debugMsg];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 660,
+    "wires": [
+      [
+        "a1b2c3d4e5f60018"
+      ],
+      [
+        "a1b2c3d4e5f60023"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60018",
+    "type": "http request",
+    "z": "a1b2c3d4e5f60001",
+    "name": "InfluxDB write",
+    "method": "POST",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "http://influxdb:8086/api/v2/write?org=se461t-microgrid&bucket=energy_telemetry&precision=s",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 760,
+    "y": 200,
+    "wires": [
+      [
+        "a1b2c3d4e5f60019"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f60019",
+    "type": "function",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Write result",
+    "func": "var info = msg._influx || {};\nvar code = msg.statusCode || 0;\nif (code >= 200 && code < 300) {\n    msg.payload = \"InfluxDB \" + code + \" \" + (info.measurement || \"\") +\n        (info.zone ? \" zone=\" + info.zone : \"\") +\n        (info.count ? \" points=\" + info.count : \"\");\n} else {\n    msg.payload = \"InfluxDB ERROR \" + code + \" \" + (info.measurement || \"\") + \" \" + (msg.payload || \"\");\n}\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 990,
+    "y": 200,
+    "wires": [
+      [
+        "a1b2c3d4e5f6001a"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6001a",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Influx write status",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1200,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60022",
+    "type": "mqtt out",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Publish shadow/desired (QoS2)",
+    "topic": "",
+    "qos": "2",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a1b2c3d4e5f60011",
+    "x": 790,
+    "y": 470,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60023",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Alerts & auto-shed events",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 780,
+    "y": 660,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f6001b",
+    "type": "catch",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Catch flow errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 150,
+    "y": 760,
+    "wires": [
+      [
+        "a1b2c3d4e5f6001c"
+      ]
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6001c",
+    "type": "debug",
+    "z": "a1b2c3d4e5f60001",
+    "name": "Flow errors",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "error",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 430,
+    "y": 760,
+    "wires": []
+  },
+  {
+    "id": "a1b2c3d4e5f60011",
+    "type": "mqtt-broker",
+    "name": "Mosquitto mTLS",
+    "broker": "mosquitto",
+    "port": "8883",
+    "clientid": "nodered",
+    "autoConnect": true,
+    "usetls": true,
+    "tls": "a1b2c3d4e5f60010",
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "a1b2c3d4e5f60010",
+    "type": "tls-config",
+    "name": "Node-RED mTLS",
+    "cert": "/certs/nodered.crt",
+    "key": "/certs/nodered.key",
+    "ca": "/certs/ca.crt",
+    "certname": "",
+    "keyname": "",
+    "passphrase": "",
+    "verifyServerCertificate": true,
+    "verificationMode": "full",
+    "servername": "mosquitto",
+    "useUTC": false,
+    "tls": "1.2"
+  }
+]
