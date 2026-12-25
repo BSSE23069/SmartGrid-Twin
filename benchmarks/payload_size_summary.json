@@ -1,0 +1,80 @@
+{
+  "samples": 500,
+  "seed": 42,
+  "bitrate_bps": 250000.0,
+  "tx_power_mw": 100.0,
+  "json_bytes": {
+    "mean": 315.48,
+    "min": 307,
+    "max": 328
+  },
+  "cbor_bytes": {
+    "mean": 248.4,
+    "min": 245,
+    "max": 257
+  },
+  "savings": {
+    "mean_bytes": 67.08,
+    "percent": 21.26
+  },
+  "airtime_ms": {
+    "json_mean": 10.0954,
+    "cbor_mean": 7.9488,
+    "saved_percent": 21.26
+  },
+  "energy_uj_per_message": {
+    "json_mean": 1009.54,
+    "cbor_mean": 794.88,
+    "saved_percent": 21.26
+  },
+  "fsm_latency": {
+    "iterations": 10000,
+    "mean_us": 3.28,
+    "p95_us": 5.5,
+    "max_us": 453.8
+  },
+  "fsm_transitions": [
+    {
+      "scenario": "normal",
+      "expected_state": "NORMAL",
+      "ticks": 1,
+      "reached": true
+    },
+    {
+      "scenario": "warning",
+      "expected_state": "WARNING",
+      "ticks": 1,
+      "reached": true
+    },
+    {
+      "scenario": "shedding",
+      "expected_state": "SHEDDING",
+      "ticks": 1,
+      "reached": true
+    },
+    {
+      "scenario": "critical_isolation",
+      "expected_state": "CRITICAL_ISOLATION",
+      "ticks": 1,
+      "reached": true
+    },
+    {
+      "scenario": "sensor_fault",
+      "expected_state": "CRITICAL_ISOLATION",
+      "ticks": 1,
+      "reached": true
+    },
+    {
+      "scenario": "critical_to_recovery",
+      "expected_state": "RECOVERY",
+      "ticks": 2,
+      "reached": true
+    },
+    {
+      "scenario": "recovery_to_normal",
+      "expected_state": "NORMAL",
+      "ticks": 3,
+      "reached": true
+    }
+  ]
+}
