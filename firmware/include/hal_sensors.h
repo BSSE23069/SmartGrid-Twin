@@ -14,7 +14,8 @@ struct SensorReading {
   float voltage_v = 0.0f;
   float current_a = 0.0f;
   float temp_c = 0.0f;
-  bool valid = true;  // false when a sensor is missing/out of range
+  float tinyml_risk = 0.0f;  // 0..1 peak-surge risk from TinyML hook
+  bool valid = true;         // false when a sensor is missing/out of range
 };
 
 // Hardware abstraction for sensor reads so FSM/codec logic can be tested
