@@ -904,13 +904,18 @@ class MqttBridge:
         else:  # pragma: no cover - paho-mqtt 1.x fallback
             client = mqtt.Client(client_id=self.client_id, protocol=mqtt.MQTTv311)
 
-        client.tls_set(
-            ca_certs=str(ca_path),
-            certfile=str(cert_path),
-            keyfile=str(key_path),
-            tls_version=ssl.PROTOCOL_TLS_CLIENT,
-        )
-        client.tls_insecure_set(False)
+        # Local development only: MQTT_TLS=0 talks plain TCP to a local broker.
+        # Production / Docker Compose keep mTLS (the default).
+        if os.getenv("MQTT_TLS", "1").strip() == "0":
+            LOGGER.warning("MQTT_TLS=0: plain TCP (local dev only, not for deployment)")
+        else:
+            client.tls_set(
+                ca_certs=str(ca_path),
+                certfile=str(cert_path),
+                keyfile=str(key_path),
+                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+            )
+            client.tls_insecure_set(False)
         client.reconnect_delay_set(min_delay=1, max_delay=10)
         client.on_connect = self._on_connect
         client.on_disconnect = self._on_disconnect

@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import ssl
 import sys
@@ -317,13 +318,17 @@ def _make_mqtt_client(args: argparse.Namespace, zones: list[str]) -> mqtt.Client
     else:  # paho-mqtt 1.x fallback
         client = mqtt.Client(client_id=args.client_id, protocol=mqtt.MQTTv311)
 
-    client.tls_set(
-        ca_certs=str(ca_path),
-        certfile=str(cert_path),
-        keyfile=str(key_path),
-        tls_version=ssl.PROTOCOL_TLS_CLIENT,
-    )
-    client.tls_insecure_set(False)
+    # Local development only: MQTT_TLS=0 talks plain TCP to a local broker.
+    if os.getenv("MQTT_TLS", "1").strip() == "0":
+        print("[dev] MQTT_TLS=0: plain TCP (no client certificates)")
+    else:
+        client.tls_set(
+            ca_certs=str(ca_path),
+            certfile=str(cert_path),
+            keyfile=str(key_path),
+            tls_version=ssl.PROTOCOL_TLS_CLIENT,
+        )
+        client.tls_insecure_set(False)
     # LWT: if the mock dies unexpectedly the retained status flips to offline_unexpected.
     client.will_set(
         _topic(zones[0], "status"),
